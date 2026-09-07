@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CalendarDays } from "lucide-react";
-import type { Post, Site, Category } from "@/types";
+import type { Post, PublicSource, Site, Category } from "@/types";
 import {
   matchFilters,
   searchSites,
@@ -34,15 +34,17 @@ export function HomeDashboard({
   lastUpdatedAt,
   nowIso,
   source,
+  sources,
 }: {
   initialPosts: Post[];
   sites: Site[];
   lastUpdatedAt: string;
   nowIso: string;
   source?: string;
+  sources?: PublicSource[];
 }) {
   const { prefs, setPrefs } = usePreferences();
-  const live = usePublicFeed({ posts: initialPosts, lastUpdatedAt, source });
+  const live = usePublicFeed({ posts: initialPosts, lastUpdatedAt, source, sources });
   const now = useNow(nowIso);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | "全部">("全部");

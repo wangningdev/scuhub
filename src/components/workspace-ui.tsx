@@ -456,7 +456,7 @@ export function DataNote({
       <span className="status-dot" />
       {source === "unavailable" ? `信息服务暂不可用${lastUpdatedAt ? ` · 历史数据截至 ${formatDate(lastUpdatedAt,true)}` : "，请稍后重试"}` :
         !lastUpdatedAt ? "暂无已发布通知" :
-        `${source === "fallback" ? "人工整理" : "通知更新"} · ${formatDate(lastUpdatedAt, true)}`}
+        `${source === "fallback" ? "人工整理" : "通知内容更新"} · ${formatDate(lastUpdatedAt, true)}`}
     </span>
   );
 }
