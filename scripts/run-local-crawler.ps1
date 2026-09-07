@@ -27,12 +27,15 @@ if ([string]::IsNullOrWhiteSpace($env:NEXT_PUBLIC_SUPABASE_URL) -or [string]::Is
 }
 
 $stamp = (Get-Date).ToString("o")
-Add-Content -LiteralPath $logPath -Value "[$stamp] starting crawl"
+Add-Content -LiteralPath $logPath -Value "[$stamp] starting crawl" -Encoding utf8
 Push-Location $ProjectRoot
 try {
-  & npm.cmd run crawl 2>&1 | Tee-Object -FilePath $logPath -Append
+  & npm.cmd run crawl 2>&1 | ForEach-Object {
+    Add-Content -LiteralPath $logPath -Value $_ -Encoding utf8
+    Write-Output $_
+  }
   if ($LASTEXITCODE -ne 0) { throw "Crawler exited with code $LASTEXITCODE." }
-  Add-Content -LiteralPath $logPath -Value "[$((Get-Date).ToString('o'))] crawl completed"
+  Add-Content -LiteralPath $logPath -Value "[$((Get-Date).ToString('o'))] crawl completed" -Encoding utf8
 } finally {
   Pop-Location
 }
