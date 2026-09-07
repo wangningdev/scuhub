@@ -6,7 +6,9 @@
 - Supabase：`yzhmfjrvfcfyzvgfvvyb`，新加坡，Free。
 - 两份 SQL 迁移已通过 Supabase SQL Editor 手动执行；不是 CLI migration history。
 - 初始数据库没有导入本地人工通知。网页不在数据库空/失败时回退至这些记录。
-- Vercel 导入表单准备中；生产服务密钥与反馈盐只选 Production，公开连接配置可用于 Preview。
+- Vercel 已点击 Deploy，构建中；生产服务密钥与反馈盐只选 Production，公开连接配置可用于 Preview。
+- 代码提交 `9071d78` 已推送；代码检查、类型检查、36 项测试与生产构建通过。
+- 安全待办：浏览器诊断意外返回服务密钥到工具记录。必须轮换 Supabase secret、替换 Vercel Production 值并重新部署，再继续接入采集；本文不保存密钥内容。
 - 三个栏目本机 HTTPS 验证可读；Worker 使用独立 HTMLRewriter 选择器，仅保存标题、日期、原文 URL。
 
 ## 尚未完成，不能视为上线验收
