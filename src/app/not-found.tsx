@@ -1,0 +1,2 @@
+import Link from "next/link";
+export default function NotFound(){return <main className="grid min-h-screen place-items-center p-6"><div className="text-center"><span className="text-sm font-black text-[var(--brand)]">404</span><h1 className="mt-2 text-3xl font-black">这里暂时没有校园信息</h1><p className="mt-3 text-sm text-[var(--muted)]">页面可能已移动，返回首页重新查找吧。</p><Link href="/" className="focus-ring mt-6 inline-block rounded-xl bg-[var(--brand)] px-5 py-3 text-sm font-bold text-white">返回首页</Link></div></main>}

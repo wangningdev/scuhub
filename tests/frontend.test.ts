@@ -1,0 +1,65 @@
+import { describe, it, expect } from "vitest";
+import {
+  parsePreferences,
+  searchPosts,
+  isTodayPost,
+  daysUntil,
+  upcomingPosts,
+} from "@/lib/frontend";
+import { posts } from "@/data/posts";
+describe("frontend state and filtering", () => {
+  it("retains existing favorites and sanitizes damaged preferences", () => {
+    expect(parsePreferences("{broken").favoriteSiteIds).toEqual([]);
+    expect(
+      parsePreferences(
+        JSON.stringify({
+          favoriteSiteIds: ["library", false, "library", "gs"],
+          audience: "invalid",
+          campus: null,
+        }),
+      ),
+    ).toMatchObject({
+      favoriteSiteIds: ["library", "gs"],
+      audience: "all",
+      campus: "all",
+    });
+  });
+  it("finds old notices without the 24-hour constraint", () => {
+    const result = searchPosts(posts, "回执");
+    expect(result.length).toBeGreaterThan(0);
+    expect(
+      isTodayPost(result[0], Date.parse("2026-09-07T10:00:00+08:00")),
+    ).toBe(false);
+  });
+  it("handles 24 hour and future boundaries", () => {
+    const p = { ...posts[0], publishedAt: "2026-09-06T12:00:00+08:00" };
+    expect(isTodayPost(p, Date.parse("2026-09-07T12:00:00+08:00"))).toBe(true);
+    expect(isTodayPost(p, Date.parse("2026-09-07T12:00:01+08:00"))).toBe(false);
+    expect(isTodayPost(p, Date.parse("2026-09-06T11:59:59+08:00"))).toBe(false);
+  });
+  it("uses Shanghai calendar dates for today and tomorrow", () => {
+    expect(
+      daysUntil(
+        "2026-09-07T23:59:00+08:00",
+        Date.parse("2026-09-07T00:01:00+08:00"),
+      ),
+    ).toBe(0);
+    expect(
+      daysUntil(
+        "2026-09-08T00:01:00+08:00",
+        Date.parse("2026-09-07T23:59:00+08:00"),
+      ),
+    ).toBe(1);
+  });
+  it("excludes expired and unconfirmed deadlines without changing source records", () => {
+    const original = JSON.stringify(posts);
+    expect(upcomingPosts(posts, Date.parse("2026-10-01")).length).toBe(0);
+    expect(
+      upcomingPosts(
+        posts.map((p) => ({ ...p, deadlineStatus: "pending" })),
+        Date.parse("2026-09-07"),
+      ).length,
+    ).toBe(0);
+    expect(JSON.stringify(posts)).toBe(original);
+  });
+});

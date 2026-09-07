@@ -1,0 +1,132 @@
+import {
+  audiences,
+  campuses,
+  categories,
+  type Audience,
+  type Campus,
+  type Category,
+  type Post,
+  type Site,
+} from "@/types";
+
+export interface Preferences {
+  favoriteSiteIds: string[];
+  audience: Audience;
+  campus: Campus;
+  followedCategories: Category[];
+  dismissedDeadlineIds: string[];
+}
+export const defaultPreferences: Preferences = {
+  favoriteSiteIds: [],
+  audience: "all",
+  campus: "all",
+  followedCategories: [],
+  dismissedDeadlineIds: [],
+};
+export function parsePreferences(raw: string | null): Preferences {
+  try {
+    const v = JSON.parse(raw ?? "{}");
+    if (!v || typeof v !== "object") return defaultPreferences;
+    const strings = (a: unknown): string[] =>
+      Array.isArray(a)
+        ? [
+            ...new Set(a.filter((x): x is string => typeof x === "string")),
+          ].slice(0, 1000)
+        : [];
+    return {
+      favoriteSiteIds: strings(v.favoriteSiteIds),
+      audience: audiences.includes(v.audience) ? v.audience : "all",
+      campus: campuses.includes(v.campus) ? v.campus : "all",
+      followedCategories: strings(v.followedCategories).filter(
+        (x): x is Category => categories.slice(1).includes(x as Category),
+      ),
+      dismissedDeadlineIds: strings(v.dismissedDeadlineIds),
+    };
+  } catch {
+    return defaultPreferences;
+  }
+}
+export function matchFilters(
+  item: Site | Post,
+  prefs: Preferences,
+  category = "全部",
+) {
+  return (
+    (category === "全部" || item.category === category) &&
+    (prefs.audience === "all" ||
+      item.audience.includes("all") ||
+      item.audience.includes(prefs.audience)) &&
+    (prefs.campus === "all" ||
+      item.campus.includes("all") ||
+      item.campus.includes(prefs.campus))
+  );
+}
+export function searchSites(items: Site[], query: string) {
+  const q = query.trim().toLowerCase();
+  return items.filter((s) =>
+    [s.name, ...(s.alias ?? []), s.description, ...s.keywords]
+      .join(" ")
+      .toLowerCase()
+      .includes(q),
+  );
+}
+export function searchPosts(items: Post[], query: string) {
+  const q = query.trim().toLowerCase();
+  return items
+    .filter(
+      (p) =>
+        p.status === "published" &&
+        [p.title, p.source, p.summary, p.category]
+          .join(" ")
+          .toLowerCase()
+          .includes(q),
+    )
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+}
+export function isTodayPost(p: Post, now: number) {
+  const age = now - Date.parse(p.publishedAt);
+  return age >= 0 && age <= 86400000;
+}
+export function upcomingPosts(posts: Post[], now: number) {
+  return posts
+    .filter(
+      (p) =>
+        p.status === "published" &&
+        p.deadlineStatus === "confirmed" &&
+        p.deadlineAt &&
+        Date.parse(p.deadlineAt) >= now &&
+        Date.parse(p.deadlineAt) <= now + 30 * 86400000,
+    )
+    .sort((a, b) => Date.parse(a.deadlineAt!) - Date.parse(b.deadlineAt!));
+}
+export function formatDate(value: string | number, detailed = false) {
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    month: "2-digit",
+    day: "2-digit",
+    ...(detailed
+      ? ({
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        } as const)
+      : {}),
+  }).format(new Date(value));
+}
+export function daysUntil(value: string, now: number) {
+  return (
+    Math.floor((Date.parse(value) + 28800000) / 86400000) -
+    Math.floor((now + 28800000) / 86400000)
+  );
+}
+export function deadlineLabel(value: string, now: number) {
+  const days = daysUntil(value, now);
+  return days === 0
+    ? "今天截止"
+    : days === 1
+      ? "明天截止"
+      : days < 0
+        ? "已截止"
+        : `还剩 ${days} 天`;
+}
