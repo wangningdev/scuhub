@@ -1,5 +1,7 @@
 name: Crawl public notices
 on:
+  schedule:
+    - cron: "7,37 * * * *"
   workflow_dispatch:
 concurrency:
   group: scu24h-crawler
@@ -9,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm

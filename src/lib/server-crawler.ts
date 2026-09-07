@@ -52,7 +52,7 @@ export function parseServerSource(id: ServerSourceId, html: string): ServerNotic
   return [...notices.values()].sort((a, b) => b.published_at.localeCompare(a.published_at));
 }
 
-async function fetchSource(id: ServerSourceId) {
+export async function fetchServerSource(id: ServerSourceId) {
   const origin = new URL(serverSourceConfig[id].url).origin;
   let lastCode = "source_unavailable";
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -99,7 +99,7 @@ export async function crawlServerSource(id: ServerSourceId) {
   const token = await rpc(url, key, "acquire_crawl", { p_source_id: id });
   if (!token) return { status: "skipped" as const, count: 0 };
   try {
-    const notices = parseServerSource(id, await fetchSource(id));
+    const notices = parseServerSource(id, await fetchServerSource(id));
     await rpc(url, key, "finish_crawl", { p_source_id: id, p_token: token, p_posts: notices, p_publish: false });
     return { status: "success" as const, count: notices.length };
   } catch (error) {

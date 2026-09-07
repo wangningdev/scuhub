@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "crawl": "tsx scripts/crawl-worker.ts",
+    "probe:sources": "tsx scripts/probe-sources.ts",
     "check:links": "tsx scripts/check-links.ts",
     "verify": "npm run lint && npm run typecheck && npm run test && npm run build"
   },
