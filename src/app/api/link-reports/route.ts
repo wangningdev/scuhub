@@ -13,12 +13,10 @@ export async function POST(request:Request){
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL;const key=process.env.SUPABASE_SERVICE_ROLE_KEY;const salt=process.env.LINK_REPORT_SALT;
   if(!url||!key||!salt)return Response.json({error:"service_unavailable"},{status:503});
   const ip=request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()||request.headers.get("x-real-ip")||"unknown";
-  const day=new Date().toISOString().slice(0,10);const ipDayHash=createHash("sha256").update(`${salt}|${day}|${ip}`).digest("hex");
+  const day=new Date(Date.now()+8*3600000).toISOString().slice(0,10);const ipDayHash=createHash("sha256").update(`${salt}|${day}|${ip}`).digest("hex");
   const client=createClient(url,key,{auth:{persistSession:false}});
-  const {count,error:countError}=await client.from("link_reports").select("id",{count:"exact",head:true}).eq("ip_day_hash",ipDayHash);
-  if(countError)return Response.json({error:"service_unavailable"},{status:503});
-  if((count??0)>=5)return Response.json({error:"rate_limited"},{status:429});
-  const {error}=await client.from("link_reports").insert({site_id:input.siteId,reason:input.reason,detail:input.detail||null,ip_day_hash:ipDayHash,status:"pending"});
+  const {data,error}=await client.rpc("submit_link_report",{p_site_id:input.siteId,p_reason:input.reason,p_detail:input.detail,p_ip_day_hash:ipDayHash});
   if(error)return Response.json({error:"service_unavailable"},{status:503});
+  if(data!==true)return Response.json({error:"rate_limited"},{status:429});
   return Response.json({ok:true},{status:201});
 }

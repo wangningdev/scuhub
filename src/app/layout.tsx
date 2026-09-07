@@ -2,9 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import { PreferencesProvider } from '@/components/preferences';
+import { siteOrigin } from '@/lib/site-origin';
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(siteOrigin()),
   title: { default: "川大24H｜四川大学校园信息入口", template: "%s｜川大24H" },
   description: "集中查找四川大学常用网站、校内最新通知与近期截止事项。",
   applicationName: "川大24H",

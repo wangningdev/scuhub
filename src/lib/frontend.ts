@@ -84,6 +84,7 @@ export function searchPosts(items: Post[], query: string) {
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }
 export function isTodayPost(p: Post, now: number) {
+  if (p.publishedPrecision === "date") return false;
   const age = now - Date.parse(p.publishedAt);
   return age >= 0 && age <= 86400000;
 }

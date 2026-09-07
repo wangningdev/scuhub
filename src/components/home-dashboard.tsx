@@ -23,8 +23,10 @@ import {
   DeadlineList,
   Empty,
   DataNote,
+  SourceNote,
 } from "./workspace-ui";
 import { LinkReportDialog } from "./link-report-dialog";
+import { usePublicFeed } from "./use-public-feed";
 
 export function HomeDashboard({
   initialPosts,
@@ -40,6 +42,7 @@ export function HomeDashboard({
   source?: string;
 }) {
   const { prefs, setPrefs } = usePreferences();
+  const live = usePublicFeed({ posts: initialPosts, lastUpdatedAt, source });
   const now = useNow(nowIso);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | "全部">("全部");
@@ -55,14 +58,14 @@ export function HomeDashboard({
           Number(prefs.favoriteSiteIds.includes(a.id)) ||
         Number(b.isHot) - Number(a.isHot),
     );
-  const allPosts = searchPosts(initialPosts, query).filter((p) =>
+  const allPosts = searchPosts(live.posts, query).filter((p) =>
     matchFilters(p, prefs),
   );
   const feed = allPosts.filter(
     (p) => matchFilters(p, prefs, category) && (!today || isTodayPost(p, now)),
   );
   const deadlines = upcomingPosts(
-    searchPosts(initialPosts, "").filter((p) => matchFilters(p, prefs)),
+    searchPosts(live.posts, "").filter((p) => matchFilters(p, prefs)),
     now,
   );
   const searching = !!query.trim();
@@ -194,8 +197,9 @@ export function HomeDashboard({
                       24 小时内
                     </button>
                   </div>
-                  <DataNote source={source} lastUpdatedAt={lastUpdatedAt} />
+                  <DataNote source={live.source} lastUpdatedAt={live.lastUpdatedAt} />
                 </div>
+                <SourceNote sources={live.sources} now={now} />
                 <CategoryFilter value={category} onChange={setCategory} />
                 {category !== "全部" && (
                   <button
@@ -221,7 +225,7 @@ export function HomeDashboard({
                 ))}
                 {!feed.length && (
                   <Empty>
-                    {today ? "过去 24 小时暂无新内容" : "当前筛选下暂无通知"}
+                    {live.source === "unavailable" ? "通知暂时无法刷新" : today ? "过去 24 小时暂无可确认的新内容（仅有日期的通知请查看历史）" : "当前筛选下暂无通知"}
                     {today && (
                       <button
                         className="text-button"

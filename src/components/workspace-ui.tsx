@@ -26,6 +26,7 @@ import {
   type Category,
   type Site,
   type Post,
+  type PublicSource,
 } from "@/types";
 import { usePreferences } from "./preferences";
 import { deadlineLabel, daysUntil, formatDate } from "@/lib/frontend";
@@ -436,6 +437,13 @@ export function DeadlineList({ posts, now }: { posts: Post[]; now: number }) {
     </>
   );
 }
+export function SourceNote({sources,now}: {sources?: PublicSource[];now:number}) {
+  if (!sources?.length) return null;
+  return <div className="panel-note" aria-label="官方来源采集状态">{sources.map(s => {
+    const delayed = s.consecutiveFailures >= 3 || (!!s.lastSuccessAt && now-Date.parse(s.lastSuccessAt)>1800000);
+    return <p key={s.id}>{s.name} · {!s.lastSuccessAt ? "尚未成功检查" : `最近检查 ${formatDate(s.lastSuccessAt,true)}`}{delayed ? " · 更新可能延迟" : ""}</p>;
+  })}</div>;
+}
 export function DataNote({
   source,
   lastUpdatedAt,
@@ -446,8 +454,9 @@ export function DataNote({
   return (
     <span className="data-note">
       <span className="status-dot" />
-      {source === "fallback" ? "人工整理" : "信息更新"} ·{" "}
-      {formatDate(lastUpdatedAt, true)}
+      {source === "unavailable" ? `信息服务暂不可用${lastUpdatedAt ? ` · 历史数据截至 ${formatDate(lastUpdatedAt,true)}` : "，请稍后重试"}` :
+        !lastUpdatedAt ? "暂无已发布通知" :
+        `${source === "fallback" ? "人工整理" : "通知更新"} · ${formatDate(lastUpdatedAt, true)}`}
     </span>
   );
 }

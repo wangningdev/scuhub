@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Category, Post } from "@/types";
 import { matchFilters, searchPosts } from "@/lib/frontend";
 import { usePreferences, useNow } from "./preferences";
+import { usePublicFeed } from "./use-public-feed";
 import {
   SearchBox,
   CategoryFilter,
@@ -10,6 +11,7 @@ import {
   Footer,
   Empty,
   DataNote,
+  SourceNote,
 } from "./workspace-ui";
 export function NewsExplorer({
   posts,
@@ -25,11 +27,12 @@ export function NewsExplorer({
   nowIso: string;
 }) {
   const { prefs } = usePreferences();
+  const live = usePublicFeed({ posts, lastUpdatedAt, source });
   const now = useNow(nowIso);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | "全部">(initialCategory);
   const [limit, setLimit] = useState(20);
-  const results = searchPosts(posts, query).filter((p) =>
+  const results = searchPosts(live.posts, query).filter((p) =>
     matchFilters(p, prefs, category),
   );
   return (
@@ -45,9 +48,10 @@ export function NewsExplorer({
         />
         <div className="directory-toolbar">
           <span className="muted">{results.length} 条校园信息</span>
-          <DataNote source={source} lastUpdatedAt={lastUpdatedAt} />
+          <DataNote source={live.source} lastUpdatedAt={live.lastUpdatedAt} />
         </div>
         <section className="panel">
+          <SourceNote sources={live.sources} now={now} />
           <CategoryFilter
             locked={initialCategory !== "全部"}
             value={category}

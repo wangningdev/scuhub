@@ -10,3 +10,5 @@ export interface Site { id:string; name:string; alias?:string[]; url:string; des
 export interface Post { id:string; title:string; url:string; source:string; sourceId:string; category:Category; audience:Audience[]; campus:Campus[]; publishedAt:string; summary?:string; isHot:boolean; status:"published"|"hidden"; fingerprint:string; firstSeenAt:string; updatedAt:string; deadlineAt?:string; deadlineStatus?:DeadlineStatus; deadlineText?:string; deadlineConfidence?:number; manualOverrides?:string[]; }
 export interface Source { id:string; name:string; listUrl:string; parser:string; defaultCategory:Category; defaultAudience:Audience[]; enabled:boolean; lastSuccessAt?:string; consecutiveFailures:number; }
 export interface RawPost { title:string; url:string; publishedAt:string; summary?:string; }
+export interface Post { publishedPrecision?: "date" | "datetime"; }
+export interface PublicSource { id: string; name: string; lastSuccessAt: string | null; consecutiveFailures: number }
