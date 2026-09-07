@@ -100,7 +100,7 @@ export async function crawlServerSource(id: ServerSourceId) {
   if (!token) return { status: "skipped" as const, count: 0 };
   try {
     const notices = parseServerSource(id, await fetchServerSource(id));
-    await rpc(url, key, "finish_crawl", { p_source_id: id, p_token: token, p_posts: notices, p_publish: false });
+    await rpc(url, key, "finish_crawl", { p_source_id: id, p_token: token, p_posts: notices, p_publish: true });
     return { status: "success" as const, count: notices.length };
   } catch (error) {
     const code = error instanceof Error && /^[a-z_]+(?:\d+)?$/.test(error.message) ? error.message : "crawl_failed";

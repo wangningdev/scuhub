@@ -25,6 +25,11 @@ export async function POST(request: Request) {
     sourceId = body.sourceId as ServerSourceId;
   } catch { return new Response(null, { status: 404 }); }
   if (!authorized(request, sourceId)) return new Response(null, { status: 404 });
+  // SCU currently rejects Vercel and Cloudflare egress. Keep the route
+  // protected, but do not keep recording that network policy as a source error.
+  if (process.env.CLOUD_CRAWLER_ENABLED !== "true") {
+    return Response.json({ ok: false, sourceId, code: "cloud_crawler_disabled" }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
   try {
     const result = await crawlServerSource(sourceId);
     return Response.json({ ok: true, sourceId, ...result }, { headers: { "Cache-Control": "no-store" } });

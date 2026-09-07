@@ -18,7 +18,7 @@ npm run dev
 1. 创建 Supabase 项目，在 SQL Editor 中执行 `supabase/migrations/202609030001_initial.sql`。
 2. 复制 `.env.example` 为 `.env.local`，填写项目 URL、匿名密钥、服务角色密钥，并生成随机的 `LINK_REPORT_SALT`。
 3. Vercel 设置同名环境变量。`SUPABASE_SERVICE_ROLE_KEY` 和 `LINK_REPORT_SALT` 只能作为服务端变量，禁止使用 `NEXT_PUBLIC_` 前缀。
-4. GitHub Actions Secrets 添加 `NEXT_PUBLIC_SUPABASE_URL` 与 `SUPABASE_SERVICE_ROLE_KEY`，定时采集任务每小时第 17 分钟运行。
+4. 川大栏目当前拒绝 GitHub Actions、Cloudflare 和 Vercel 的海外网络访问，因此它们不承担生产写入。生产采集使用一台可访问官方栏目的 Windows 设备：安全保存 `.env.local` 后，运行 `scripts/install-local-crawler-task.ps1` 安装每 30 分钟的计划任务。
 
 Supabase 的公开策略只允许读取 `published` 通知和启用的来源。采集、人工运营及失效链接反馈均通过服务角色执行。
 
@@ -40,7 +40,7 @@ npm run build
 npm run check:links
 ```
 
-`npm run crawl` 需要 Supabase 服务端环境变量。采集器为每个来源独立重试，记录 `crawl_runs`，任一来源失败时会在其他来源完成后以失败状态结束任务。
+`npm run crawl` 需要 Supabase 服务端环境变量。采集器为每个来源独立重试，记录 `crawl_runs`，任一来源失败时会在其他来源完成后以失败状态结束任务。采集成功的公开通知会直接发布；同一规范化 URL 不会重复写入。
 
 ## 部署
 

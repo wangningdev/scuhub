@@ -8,21 +8,21 @@
 - 初始数据库没有导入本地人工通知。网页不在数据库空/失败时回退至这些记录。
 - Vercel 已部署：https://scu24h.vercel.app/ ，已核对首页及分组搜索可用、当前视口无横向溢出；生产服务密钥与反馈盐只选 Production，公开连接配置可用于 Preview。
 - Supabase 服务密钥已经轮换，旧密钥已撤销；替换值仅保存于 Vercel 与 Cloudflare 的加密配置，本文不保存密钥内容。
-- 三个栏目本机 HTTPS 验证可读。Cloudflare 边缘节点直连三个栏目均超时，因此 Worker 仅保留定时与 HMAC 签名；Vercel 受保护的 Node.js 接口使用独立选择器采集，仍只保存标题、日期和原文 URL。
+- 三个栏目本机 HTTPS 验证可读；Cloudflare、Vercel 与 GitHub Actions 的海外运行环境均无法读取这三个栏目。云端入口已由 `CLOUD_CRAWLER_ENABLED` 默认保护为停用，避免把网络拒绝写成来源抓取失败。
 - 当前代码检查、类型检查、40 项测试与生产构建通过。
 
 ## 尚未完成，不能视为上线验收
 
-- 含受保护采集接口的新 Vercel 生产部署；剩余移动端、反馈和收藏完整验收。
-- Cloudflare Worker 的触发转发版本部署；GitHub Actions 的最小部署权限 secrets 尚未配置。
-- 三来源各一次人工触发和两次连续定时成功；实际免费 Worker CPU 与请求指标。
+- 含云端暂停保护的新 Vercel 生产部署；剩余移动端、反馈和收藏完整验收。
+- 在可访问校方栏目的 Windows 设备上，安全设置服务角色凭据并安装本机 30 分钟计划任务。
+- 三来源各一次本机入库与两次连续计划任务成功。
 - 非生产通知从入库至页面刷新两分钟内验证。
 
 ## 开关与运营
 
-验收期间采集结果固定以 hidden 保存，不公开。通过云端验收后，核对本次采集的具体记录再在 Supabase 表格发布，不要批量发布原有 hidden 内容。自动公开需要作为后续独立变更启用；已有 hidden 记录不会被采集自动改回 published。
+采集器会直接发布经过严格 URL、日期和标题校验的公开通知；同一规范化 URL 不会重复写入。截止事项仍必须人工确认后才会公开。安装本机计划任务前，`scripts/run-local-crawler.ps1` 会验证 `.env.local`，不把服务角色凭据写入日志。
 
-旧 GitHub 每小时定时已移除。`Crawl public notices` 保留手动触发，改用相同 Worker 解析器的本地 workerd 运行，不抓正文。手动任务默认也不公开数据。
+`Crawl public notices` 只保留手动诊断，不配置写入密钥或定时触发。Cloudflare Cron 仍可能触发旧部署，但受 Vercel 暂停保护，不会访问校方网站或更新来源失败计数；待人工确认后可在 Cloudflare 控制台移除这些旧触发器。
 
 `Deploy notice Worker` 仅手动运行，需要仓库范围内配置 Cloudflare 账号 ID 与最小部署权限 token。Supabase 服务密钥同时作为双方已有的 HMAC 根密钥；Worker 只发送两分钟有效的签名，不把密钥发给采集接口。密钥不写入配置、日志或仓库。禁止付费升级、关闭 TLS 验证或增加匿名触发接口。
 

@@ -33,3 +33,9 @@ test("lease isolation, idempotency and manual edits survive ingestion",async()=>
   await db.query("select public.finish_crawl('jwc',$1,'[]'::jsonb,'source_unavailable')",[await acquire()]);
   expect((await db.query<{consecutive_failures:number}>("select consecutive_failures from sources where id='jwc'")).rows[0].consecutive_failures).toBe(1);
 });
+test("new validated notices can be published by the production crawler",async()=>{
+  const token=(await db.query<{token:string}>("select public.acquire_crawl('xgb') as token")).rows[0].token;
+  const record={title:"公开测试通知",url:"https://xgb.scu.edu.cn/info/1003/5838.htm",published_at:"2026-09-05T00:00:00+08:00",published_precision:"date",fingerprint:"c".repeat(64)};
+  await db.query("select public.finish_crawl('xgb',$1,$2::jsonb,null,true)",[token,JSON.stringify([record])]);
+  expect((await db.query<{status:string}>("select status from posts where fingerprint=$1",[record.fingerprint])).rows[0].status).toBe("published");
+});
