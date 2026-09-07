@@ -14,5 +14,19 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Diagnose official source networking
+        shell: bash
+        run: |
+          set +e
+          for url in \
+            https://jwc.scu.edu.cn/tzgg.htm \
+            https://xgb.scu.edu.cn/index/tzgg.htm \
+            https://ygb.scu.edu.cn/tzgg.htm
+          do
+            host="$(printf '%s' "$url" | sed -E 's#https://([^/]+)/.*#\1#')"
+            echo "SOURCE $host"
+            getent ahostsv4 "$host" | head -n 2 || true
+            curl -4 --connect-timeout 10 --max-time 20 --silent --show-error --output /dev/null --write-out 'HTTPS4 status=%{http_code} connect=%{time_connect} tls=%{time_appconnect}\n' "$url"
+          done
       - run: npm run probe:sources
       - run: npm run check:links
