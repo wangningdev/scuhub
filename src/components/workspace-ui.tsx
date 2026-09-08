@@ -141,12 +141,19 @@ export function Header() {
   );
 }
 export function Footer() {
+  const icpNumber = process.env.NEXT_PUBLIC_ICP_FILING_NUMBER?.trim();
+  const policeNumber = process.env.NEXT_PUBLIC_POLICE_FILING_NUMBER?.trim();
+  const policeCode = process.env.NEXT_PUBLIC_POLICE_FILING_CODE?.trim();
   return (
     <footer className="workspace footer">
       <span>
-        川大24H <span className="muted">· 非官方校园信息入口</span>
+        校园信息小站 · 川大24H <span className="muted">· 非官方校园信息入口</span>
       </span>
-      <span>办理事项以官方原文为准 · 偏好仅保存在本机</span>
+      <span className="footer-details">
+        <span>办理事项以官方原文为准 · 偏好仅保存在本机</span>
+        {icpNumber && <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">{icpNumber}</a>}
+        {policeNumber && policeCode && <a href={`https://beian.mps.gov.cn/#/query/webSearch?code=${encodeURIComponent(policeCode)}`} target="_blank" rel="noopener noreferrer">{policeNumber}</a>}
+      </span>
     </footer>
   );
 }

@@ -8,7 +8,7 @@ if [[ ${EUID} -ne 0 ]]; then
 fi
 
 source_file=${1:-}
-site_url=${2:-https://scu24h.vercel.app}
+site_url=${2:-https://scuhub.site}
 if [[ ${source_file} != /tmp/scu24h-env-source || ! -f ${source_file} ]]; then
   echo "Expected /tmp/scu24h-env-source." >&2
   exit 1
@@ -43,8 +43,10 @@ trap cleanup EXIT
   openssl rand -hex 32
   printf '%s\n' 'PUBLIC_FEED_CACHE_PATH=/var/lib/scu24h/public-feed.json'
   printf '%s\n' 'NEXT_PUBLIC_ENABLE_VERCEL_ANALYTICS=false'
+  printf '%s\n' 'NEXT_PUBLIC_ICP_FILING_NUMBER='
+  printf '%s\n' 'NEXT_PUBLIC_POLICE_FILING_NUMBER='
+  printf '%s\n' 'NEXT_PUBLIC_POLICE_FILING_CODE='
 } > "${candidate}"
 
 install -o root -g scu24h -m 0640 "${candidate}" /etc/scu24h/scu24h.env
 echo "SCU24H production environment installed."
-

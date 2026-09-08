@@ -21,7 +21,7 @@
 
 若目标路径存在非本项目配置，初始化会停止而不会覆盖。
 
-编辑 `/etc/scu24h/scu24h.env`，填入正式站地址、Supabase 地址、服务角色密钥和随机反馈盐值。若已配置公开 anon key，服务端读取优先使用它；未配置时使用仅保存在服务器上的服务角色密钥。文件权限必须保持 `0640 root:scu24h`。正式域名尚未确定时先保留示例地址，不开放公网入口。
+编辑 `/etc/scu24h/scu24h.env`，填入正式站地址、Supabase 地址、服务角色密钥和随机反馈盐值。若已配置公开 anon key，服务端读取优先使用它；未配置时使用仅保存在服务器上的服务角色密钥。文件权限必须保持 `0640 root:scu24h`。备案号通过后再填写 `NEXT_PUBLIC_ICP_FILING_NUMBER`；公安备案完成后再填写两个公安备案变量。备案完成前不开放公网入口。
 
 ## 3. GitHub 自动部署
 
@@ -45,7 +45,14 @@
 
 ## 4. 域名、HTTPS 与上线
 
-ICP 备案通过后，以 root 运行 `scu24h-configure-domain <域名>`，再将域名 A 记录指向服务器公网 IP。确认 HTTP 可以访问后，使用 Certbot 的 Nginx 集成签发证书并强制 HTTPS。腾讯云防火墙只开放必要的 80、443 和受限 SSH 端口，应用的 32024 端口不得向公网开放。
+`scuhub.site` 的 ICP 备案通过后，先备份服务器或创建快照，并预装 Nginx、Certbot 和 `python3-certbot-nginx`。在确认的短维护窗口内依次运行：
+
+```bash
+sudo scu24h-move-sub2api-loopback --acknowledge-short-outage
+sudo scu24h-configure-domain scuhub.site eurekaclaw.site
+```
+
+第一条命令只在当前配置仍为 `0.0.0.0:80` 时执行，将现有 Sub2API 改到 `127.0.0.1:18080`，失败会恢复原端口；第二条命令让 Nginx 同时保留 `eurekaclaw.site` 并接入 `scuhub.site`，`www.scuhub.site` 会跳转到主域名。随后再添加两条 A 记录并使用 Certbot 为 `scuhub.site` 与 `www.scuhub.site` 签发证书。腾讯云防火墙只开放必要的 80、443 和受限 SSH 端口，应用的 18080、32024 端口不得向公网开放。
 
 上线后分别检查 `/`、`/sites`、`/news`、`/api/posts`、`/api/health` 和失效链接反馈。采集器由 `scu24h-crawler.timer` 每 10 分钟运行；连续成功三次后再停用 Windows 上的旧计划任务。
 

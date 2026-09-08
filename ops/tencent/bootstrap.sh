@@ -48,7 +48,10 @@ install_managed "${script_dir}/scu24h-crawler.service" /etc/systemd/system/scu24
 install_managed "${script_dir}/scu24h-crawler.timer" /etc/systemd/system/scu24h-crawler.timer 0644
 install_managed "${script_dir}/scu24h-deploy" /usr/local/sbin/scu24h-deploy 0755
 install_managed "${script_dir}/configure-domain.sh" /usr/local/sbin/scu24h-configure-domain 0755
+install_managed "${script_dir}/move-sub2api-loopback.sh" /usr/local/sbin/scu24h-move-sub2api-loopback 0755
 install_managed "${script_dir}/nginx-site.conf.template" /etc/scu24h/nginx-site.conf.template 0644
+install_managed "${script_dir}/nginx-sub2api.conf.template" /etc/scu24h/nginx-sub2api.conf.template 0644
+install_managed "${script_dir}/nginx-websocket-map.conf" /etc/scu24h/nginx-websocket-map.conf 0644
 install_managed "${script_dir}/sshd-scu24h-deploy.conf" /etc/ssh/sshd_config.d/60-scu24h-deploy.conf 0644
 
 if [[ ! -f /etc/scu24h/scu24h.env ]]; then

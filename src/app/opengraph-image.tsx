@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-export const alt = "川大24H｜你的校园信息入口";
+export const alt = "校园信息小站｜川大24H 非官方校园信息入口";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export default function OpenGraphImage() {
@@ -40,7 +40,7 @@ export default function OpenGraphImage() {
         >
           川
         </div>
-        川大24H
+        校园信息小站 · 川大24H
       </div>
       <div
         style={{
