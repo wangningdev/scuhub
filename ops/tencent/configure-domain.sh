@@ -7,6 +7,13 @@ if [[ ${EUID} -ne 0 ]]; then
   exit 1
 fi
 
+for command_name in nginx systemctl; do
+  command -v "${command_name}" >/dev/null 2>&1 || {
+    echo "Missing required command: ${command_name}" >&2
+    exit 1
+  }
+done
+
 domain=${1:-}
 if [[ ! ${domain} =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$ ]]; then
   echo "A valid domain is required." >&2

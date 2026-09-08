@@ -11,9 +11,9 @@ Group=scu24h
 WorkingDirectory=/opt/scu24h/current
 Environment=NODE_ENV=production
 Environment=HOSTNAME=127.0.0.1
-Environment=PORT=3000
+Environment=PORT=32024
 EnvironmentFile=/etc/scu24h/scu24h.env
-ExecStart=/usr/bin/node server.js
+ExecStart=/usr/local/lib/scu24h/node server.js
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20

@@ -11,7 +11,7 @@ Group=scu24h
 WorkingDirectory=/opt/scu24h/current
 Environment=NODE_ENV=production
 EnvironmentFile=/etc/scu24h/scu24h.env
-ExecStart=/usr/bin/node crawler.cjs
+ExecStart=/usr/local/lib/scu24h/node crawler.cjs
 TimeoutStartSec=8min
 UMask=0077
 NoNewPrivileges=true

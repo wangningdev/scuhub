@@ -73,7 +73,7 @@ export async function getPublicPosts(): Promise<PublicFeed> {
   const unavailable: PublicFeed = { posts: [], sources: [], lastUpdatedAt: "", source: "unavailable", nowIso };
   const cachedOrUnavailable = async () => (await readCachedFeed(nowIso)) ?? unavailable;
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return cachedOrUnavailable();
   try {
     const client=createClient(url,key,{auth:{persistSession:false}});

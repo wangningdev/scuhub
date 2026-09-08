@@ -8,14 +8,24 @@ if [[ ${EUID} -ne 0 ]]; then
 fi
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-for command in /usr/bin/node nginx systemctl curl tar visudo; do
+for command in systemctl curl tar visudo install sshd; do
   command -v "${command}" >/dev/null 2>&1 || { echo "Missing required command: ${command}" >&2; exit 1; }
 done
-node_major=$(/usr/bin/node -p 'process.versions.node.split(".")[0]')
-if (( node_major < 22 )); then
-  echo "Node.js 22 or newer is required." >&2
+
+node_source=""
+for candidate in /usr/bin/node /usr/local/bin/node /home/ubuntu/.nvm/versions/node/v22.23.1/bin/node; do
+  if [[ -x ${candidate} ]] && [[ $("${candidate}" -p 'process.versions.node.split(".")[0]') -ge 22 ]]; then
+    node_source=${candidate}
+    break
+  fi
+done
+if [[ -z ${node_source} ]]; then
+  echo "Node.js 22 or newer is required. Install it before bootstrapping SCU24H." >&2
   exit 1
 fi
+
+install -d -o root -g root -m 0755 /usr/local/lib/scu24h
+install -o root -g root -m 0755 "${node_source}" /usr/local/lib/scu24h/node
 
 id -u scu24h >/dev/null 2>&1 || useradd --system --home /var/lib/scu24h --shell /usr/sbin/nologin scu24h
 id -u scu24h-deploy >/dev/null 2>&1 || useradd --create-home --shell /bin/bash scu24h-deploy
@@ -39,6 +49,7 @@ install_managed "${script_dir}/scu24h-crawler.timer" /etc/systemd/system/scu24h-
 install_managed "${script_dir}/scu24h-deploy" /usr/local/sbin/scu24h-deploy 0755
 install_managed "${script_dir}/configure-domain.sh" /usr/local/sbin/scu24h-configure-domain 0755
 install_managed "${script_dir}/nginx-site.conf.template" /etc/scu24h/nginx-site.conf.template 0644
+install_managed "${script_dir}/sshd-scu24h-deploy.conf" /etc/ssh/sshd_config.d/60-scu24h-deploy.conf 0644
 
 if [[ ! -f /etc/scu24h/scu24h.env ]]; then
   install -o root -g scu24h -m 0640 "${script_dir}/scu24h.env.example" /etc/scu24h/scu24h.env
@@ -51,4 +62,6 @@ visudo -cf "${sudoers_temp}"
 install -o root -g root -m 0440 "${sudoers_temp}" /etc/sudoers.d/scu24h-deploy
 
 systemctl daemon-reload
-echo "Bootstrap complete. Add the deployment public key, fill /etc/scu24h/scu24h.env, then enable GitHub deployment."
+sshd -t
+systemctl reload ssh.service
+echo "Bootstrap complete. Fill /etc/scu24h/scu24h.env, add the deployment public key, then enable GitHub deployment."
