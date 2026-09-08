@@ -1,4 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { isTodayPost } from "@/lib/frontend";
 import { posts } from "@/data/posts";
 import { listDate, normalizeNoticeUrl } from "../worker/parser";
@@ -31,4 +34,24 @@ test("empty production database does not fall back to local samples",async()=>{
   const failed=await getPublicPosts();
   expect(failed).toMatchObject({posts:[],source:"unavailable"});
   expect(JSON.stringify(failed)).not.toContain("private error");
+});
+test("the last successful public feed is used when Supabase is unavailable",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"scu24h-feed-"));
+  const cache=join(directory,"public-feed.json");
+  try {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL","https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY","public");
+    vi.stubEnv("PUBLIC_FEED_CACHE_PATH",cache);
+    query.mockResolvedValueOnce({data:[],error:null});
+    const {getPublicPosts}=await import("@/lib/posts");
+    expect(await getPublicPosts()).toMatchObject({posts:[],source:"supabase"});
+    query.mockResolvedValueOnce({data:null,error:{message:"cross-border timeout"}});
+    expect(await getPublicPosts()).toMatchObject({posts:[],source:"cache"});
+
+    await writeFile(cache,"not-json","utf8");
+    query.mockResolvedValueOnce({data:null,error:{message:"cross-border timeout"}});
+    expect(await getPublicPosts()).toMatchObject({posts:[],source:"unavailable"});
+  } finally {
+    await rm(directory,{recursive:true,force:true});
+  }
 });

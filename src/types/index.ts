@@ -12,3 +12,11 @@ export interface Source { id:string; name:string; listUrl:string; parser:string;
 export interface RawPost { title:string; url:string; publishedAt:string; summary?:string; }
 export interface Post { publishedPrecision?: "date" | "datetime"; }
 export interface PublicSource { id: string; name: string; lastSuccessAt: string | null; consecutiveFailures: number }
+export type PublicFeedSource = "supabase" | "cache" | "unavailable";
+export interface PublicFeed {
+  posts: Post[];
+  sources: PublicSource[];
+  lastUpdatedAt: string;
+  source: PublicFeedSource;
+  nowIso: string;
+}

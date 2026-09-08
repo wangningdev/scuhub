@@ -1,0 +1,21 @@
+# Managed by SCU24H deployment files.
+[Unit]
+Description=SCU24H public notice crawler
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=scu24h
+Group=scu24h
+WorkingDirectory=/opt/scu24h/current
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/scu24h/scu24h.env
+ExecStart=/usr/bin/node crawler.cjs
+TimeoutStartSec=8min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/scu24h

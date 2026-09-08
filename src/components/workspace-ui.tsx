@@ -18,7 +18,7 @@ import {
   Bell,
   CalendarDays,
 } from "lucide-react";
-import { track } from "@vercel/analytics";
+import { trackEvent } from "@/lib/analytics";
 import {
   categories,
   type Audience,
@@ -168,7 +168,7 @@ export function SearchBox({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onBlur={() => {
-          if (value.trim()) track("search_used");
+          if (value.trim()) trackEvent("search_used");
         }}
       />
       {value ? (
@@ -265,7 +265,7 @@ export function SiteTile({
         href={site.url}
         target="_blank"
         rel="noopener noreferrer"
-        onClick={() => track("site_click", { siteId: site.id })}
+        onClick={() => trackEvent("site_click", { siteId: site.id })}
       >
         <span className={`site-icon tone-${categories.indexOf(site.category)}`}>
           <Icon size={compact ? 21 : 22} />
@@ -455,6 +455,7 @@ export function DataNote({
     <span className="data-note">
       <span className="status-dot" />
       {source === "unavailable" ? `信息服务暂不可用${lastUpdatedAt ? ` · 历史数据截至 ${formatDate(lastUpdatedAt,true)}` : "，请稍后重试"}` :
+        source === "cache" ? `信息源连接延迟 · ${lastUpdatedAt ? `缓存截至 ${formatDate(lastUpdatedAt,true)}` : "最近一次缓存中暂无已发布通知"}` :
         !lastUpdatedAt ? "暂无已发布通知" :
         `${source === "fallback" ? "人工整理" : "通知内容更新"} · ${formatDate(lastUpdatedAt, true)}`}
     </span>

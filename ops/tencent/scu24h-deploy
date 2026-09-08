@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Managed by SCU24H deployment files.
+set -euo pipefail
+
+archive_input=${1:-}
+revision=${2:-}
+if [[ ! ${revision} =~ ^[0-9a-f]{40}$ ]]; then
+  echo "A full Git revision is required." >&2
+  exit 1
+fi
+
+archive=$(realpath -e -- "${archive_input}")
+expected="/tmp/scu24h-${revision}.tar.gz"
+if [[ ${archive} != "${expected}" || ! -f ${archive} ]]; then
+  echo "Unexpected release archive path." >&2
+  exit 1
+fi
+
+unsafe=0
+while IFS= read -r entry; do
+  case "${entry}" in
+    ""|/*|../*|*/../*|*/..) unsafe=1 ;;
+  esac
+done < <(tar -tzf "${archive}")
+if [[ ${unsafe} -ne 0 ]]; then
+  echo "Unsafe archive entry detected." >&2
+  exit 1
+fi
+
+releases=/opt/scu24h/releases
+release="${releases}/${revision}"
+current=/opt/scu24h/current
+previous=$(readlink -f "${current}" 2>/dev/null || true)
+
+if [[ ! -d ${release} ]]; then
+  stage="${releases}/.stage-${revision}-$$"
+  mkdir -p -- "${stage}"
+  cleanup_stage() {
+    if [[ -d ${stage} && ${stage} == /opt/scu24h/releases/.stage-* ]]; then
+      find -P "${stage}" -depth -delete
+    fi
+  }
+  trap cleanup_stage EXIT
+  tar -xzf "${archive}" -C "${stage}" --no-same-owner --no-same-permissions
+  test -f "${stage}/server.js"
+  test -f "${stage}/crawler.cjs"
+  chown -R scu24h:scu24h "${stage}"
+  mv -- "${stage}" "${release}"
+  trap - EXIT
+fi
+
+next_link=/opt/scu24h/.current-${revision}
+ln -s "${release}" "${next_link}"
+mv -Tf -- "${next_link}" "${current}"
+systemctl restart scu24h.service
+
+healthy=0
+for _ in $(seq 1 30); do
+  if curl --fail --silent --show-error http://127.0.0.1:3000/api/health >/dev/null; then
+    healthy=1
+    break
+  fi
+  sleep 1
+done
+
+if [[ ${healthy} -ne 1 ]]; then
+  if [[ -n ${previous} && ${previous} == /opt/scu24h/releases/* && -d ${previous} ]]; then
+    rollback_link=/opt/scu24h/.rollback-${revision}
+    ln -s "${previous}" "${rollback_link}"
+    mv -Tf -- "${rollback_link}" "${current}"
+    systemctl restart scu24h.service
+  else
+    systemctl stop scu24h.service || true
+  fi
+  echo "Health check failed; the previous release was restored when available." >&2
+  exit 1
+fi
+
+systemctl enable scu24h.service >/dev/null
+systemctl enable --now scu24h-crawler.timer >/dev/null
+systemctl start scu24h-crawler.service || true
+rm -f -- "${archive}"
+echo "Deployed ${revision}."

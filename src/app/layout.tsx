@@ -16,9 +16,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#8f1534", colorScheme: "light" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  const analyticsEnabled = process.env.NEXT_PUBLIC_ENABLE_VERCEL_ANALYTICS === "true";
   return (
     <html lang="zh-CN" className="h-full antialiased" data-scroll-behavior="smooth">
-      <body className="min-h-full"><PreferencesProvider>{children}</PreferencesProvider><Analytics /></body>
+      <body className="min-h-full"><PreferencesProvider>{children}</PreferencesProvider>{analyticsEnabled && <Analytics />}</body>
     </html>
   );
 }

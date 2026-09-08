@@ -46,6 +46,8 @@ npm run check:links
 
 将仓库连接到 Vercel，使用默认 Next.js 设置即可。`main` 分支作为生产环境，Pull Request 自动获得预览环境。正式域名确定后，将 `NEXT_PUBLIC_SITE_URL` 改为完整 HTTPS 地址，用于 sitemap、robots 和分享元数据。
 
+中国大陆正式站使用现有腾讯云轻量服务器，Vercel仅保留为受登录保护的预览环境。服务器初始化、自动部署、Nginx、健康检查、失败回滚和十分钟采集配置见 [`ops/tencent/README.md`](ops/tencent/README.md)。在域名完成 ICP 备案前不要开放大陆生产域名。
+
 ## 隐私与边界
 
 站内收藏、筛选偏好和已忽略提醒只存储在当前浏览器的 `scu24h.preferences.v1` 中。匿名统计不记录搜索文本；失效链接反馈不保存原始 IP，仅保存按日加盐哈希用于防刷。川大24H 不是四川大学官方网站，所有办理要求以官方原文为准。

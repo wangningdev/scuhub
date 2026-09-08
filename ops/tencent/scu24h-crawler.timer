@@ -1,0 +1,12 @@
+# Managed by SCU24H deployment files.
+[Unit]
+Description=Run the SCU24H crawler every ten minutes
+
+[Timer]
+OnCalendar=*:0/10
+Persistent=true
+RandomizedDelaySec=20
+Unit=scu24h-crawler.service
+
+[Install]
+WantedBy=timers.target
