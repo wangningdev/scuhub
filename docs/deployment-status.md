@@ -6,7 +6,7 @@
 
 - 私有仓库：`ZilingGao/SCU24H`。
 - Supabase：`yzhmfjrvfcfyzvgfvvyb`，新加坡，Free。
-- 两份 SQL 迁移已通过 Supabase SQL Editor 手动执行；不是 CLI migration history。
+- 三份 SQL 迁移已通过 Supabase SQL Editor 手动执行；不是 CLI migration history。第三份迁移加入内容主题、校园活动候选、审核日志和后台限流数据结构。
 - 初始数据库没有导入本地人工通知。网页不在数据库空/失败时回退至这些记录。
 - Vercel 已部署：https://scu24h.vercel.app/ ，已核对首页及分组搜索可用、当前视口无横向溢出；生产服务密钥与反馈盐只选 Production，公开连接配置可用于 Preview。
 - Supabase 服务密钥已经轮换，旧密钥已撤销；替换值仅保存于 Vercel 与 Cloudflare 的加密配置，本文不保存密钥内容。

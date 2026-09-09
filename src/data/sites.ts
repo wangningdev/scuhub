@@ -3,7 +3,7 @@ import type { Site } from "@/types";
 const verifiedAt = "2026-09-03";
 const all = ["all"] as const;
 
-export const sites: Site[] = [
+const siteRows: Omit<Site, "capabilities">[] = [
   { id:"scu", name:"四川大学官网", alias:["川大官网"], url:"https://www.scu.edu.cn/", description:"学校新闻、概况与公共信息", category:"校园办事", keywords:["学校","官网","新闻"], audience:[...all], campus:[...all], isHot:true, verifiedAt, verificationStatus:"needs-manual" },
   { id:"ehall", name:"网上办事大厅", alias:["微服务大厅","办事大厅"], url:"https://wfw.scu.edu.cn/", description:"校内服务与办事应用统一入口", category:"校园办事", keywords:["微服务","办事","认证"], audience:[...all], campus:[...all], isHot:true, verifiedAt, verificationStatus:"needs-manual" },
   { id:"jwc", name:"教务处", url:"https://jwc.scu.edu.cn/index.htm", description:"本科教学通知、校历与教务服务", category:"教务学习", keywords:["教务","本科","考试","校历"], audience:["undergraduate"], campus:[...all], isHot:true, verifiedAt },
@@ -41,3 +41,8 @@ export const sites: Site[] = [
   { id:"wcums", name:"华西医学中心", url:"https://wcums.scu.edu.cn/", description:"华西医学教育与校园资讯", category:"教务学习", keywords:["华西","医学","医学生"], audience:["undergraduate","graduate"], campus:["huaxi"], isHot:false, verifiedAt },
   { id:"job-calendar", name:"就业日历", url:"https://jy.scu.edu.cn/", description:"近期宣讲会与双选会安排", category:"就业实习", keywords:["宣讲会","招聘会","日历"], audience:["undergraduate","graduate"], campus:["wangjiang","jiangan","huaxi"], isHot:false, verifiedAt },
 ];
+
+export const sites: Site[] = siteRows.map((site) => ({
+  ...site,
+  capabilities: site.keywords.slice(0, 4),
+}));

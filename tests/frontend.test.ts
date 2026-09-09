@@ -5,8 +5,10 @@ import {
   isTodayPost,
   daysUntil,
   upcomingPosts,
+  exactSiteMatches,
 } from "@/lib/frontend";
 import { posts } from "@/data/posts";
+import { sites } from "@/data/sites";
 describe("frontend state and filtering", () => {
   it("retains existing favorites and sanitizes damaged preferences", () => {
     expect(parsePreferences("{broken").favoriteSiteIds).toEqual([]);
@@ -23,6 +25,13 @@ describe("frontend state and filtering", () => {
       audience: "all",
       campus: "all",
     });
+  });
+  it("migrates an existing audience into completed onboarding", () => {
+    expect(parsePreferences(JSON.stringify({ audience: "graduate", favoriteSiteIds: ["library"] }))).toMatchObject({ audience: "graduate", onboardingComplete: true, favoriteSiteIds: ["library"] });
+  });
+  it("opens only one normalized exact site name or alias", () => {
+    expect(exactSiteMatches(sites, "  图书馆官网 ").map((site) => site.id)).toEqual(["library"]);
+    expect(exactSiteMatches(sites, "招聘")).toEqual([]);
   });
   it("finds old notices without the 24-hour constraint", () => {
     const result = searchPosts(posts, "回执");

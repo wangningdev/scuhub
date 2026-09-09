@@ -13,7 +13,9 @@ import { sites } from "@/data/sites";
 import { StrictMode } from "react";
 import { DeadlineList } from "@/components/workspace-ui";
 import { posts } from "@/data/posts";
-const key = "scu24h.preferences.v1";
+import { CampusWorkspace } from "@/components/campus-workspace";
+const key = "scu24h.preferences.v2";
+const legacyKey = "scu24h.preferences.v1";
 beforeEach(() => {
   localStorage.clear();
   HTMLDialogElement.prototype.showModal = function () {
@@ -61,7 +63,7 @@ function Probe() {
   );
 }
 test("loads existing favorites before writing, and retains edits after remount", async () => {
-  localStorage.setItem(key, JSON.stringify({ favoriteSiteIds: ["library"] }));
+  localStorage.setItem(legacyKey, JSON.stringify({ favoriteSiteIds: ["library"] }));
   const first = render(
     <PreferencesProvider>
       <Probe />
@@ -124,4 +126,44 @@ test("successful feedback displays receipt", async () => {
   render(<LinkReportDialog site={sites[0]} onClose={() => {}} />);
   fireEvent.click(screen.getByRole("button", { name: "提交反馈" }));
   await screen.findByText("反馈已收到");
+});
+
+test("first visit requires an identity and exposes all four navigation modes", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  render(<PreferencesProvider><CampusWorkspace view="timeline" allSites={sites} initialFeed={{ posts, sources: [], lastUpdatedAt: "2026-09-08T08:00:00+08:00", source: "cache", rankingAvailable: false, nowIso: "2026-09-08T10:00:00+08:00" }} /></PreferencesProvider>);
+  expect(await screen.findByRole("dialog", { name: "先选择你的身份" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /我是本科生/ }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "先选择你的身份" })).toBeNull());
+  expect(JSON.parse(localStorage.getItem(key)!).onboardingComplete).toBe(true);
+  for (const label of ["时间线", "分板块", "热门排行", "校园网站"]) expect(screen.getAllByRole("link", { name: label })).toHaveLength(2);
+});
+
+test("timeline sorts an unsorted feed by the official publication instant", async () => {
+  localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", campus: "all", onboardingComplete: true }));
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  const older = { ...posts[0], id: "older", title: "较早发布的通知", publishedAt: "2026-09-08T08:00:00+08:00", publishedPrecision: "datetime" as const };
+  const newer = { ...posts[0], id: "newer", title: "较晚发布的通知", publishedAt: "2026-09-08T10:00:00+08:00", publishedPrecision: "datetime" as const };
+  render(<PreferencesProvider><CampusWorkspace view="timeline" allSites={sites} initialFeed={{ posts: [older, newer], sources: [], lastUpdatedAt: newer.publishedAt, source: "cache", rankingAvailable: false, nowIso: "2026-09-08T12:00:00+08:00" }} /></PreferencesProvider>);
+  const newerLink = await screen.findByRole("link", { name: "较晚发布的通知" });
+  const olderLink = screen.getByRole("link", { name: "较早发布的通知" });
+  expect(newerLink.compareDocumentPosition(olderLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("topic chips have a stable order and changing category clears a stale topic", async () => {
+  localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", campus: "all", onboardingComplete: true }));
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  const base = { ...posts[0], publishedAt: "2026-09-08T10:00:00+08:00" };
+  const items = [
+    { ...base, id: "contest", title: "外语能力竞赛通知", category: "科研竞赛" as const, topics: ["学科竞赛"] },
+    { ...base, id: "course", title: "小语种课程报名通知", category: "教务学习" as const, topics: ["课程培养"] },
+  ];
+  render(<PreferencesProvider><CampusWorkspace view="timeline" allSites={sites} initialFeed={{ posts: items, sources: [], lastUpdatedAt: base.publishedAt, source: "cache", rankingAvailable: false, nowIso: "2026-09-08T12:00:00+08:00" }} /></PreferencesProvider>);
+  const course = await screen.findByRole("button", { name: "课程培养" });
+  const contest = screen.getByRole("button", { name: "学科竞赛" });
+  expect(course.compareDocumentPosition(contest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(contest);
+  expect(screen.queryByRole("link", { name: "小语种课程报名通知" })).toBeNull();
+  fireEvent.change(screen.getByRole("combobox", { name: "类别" }), { target: { value: "教务学习" } });
+  expect(screen.getByRole("link", { name: "小语种课程报名通知" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "学科竞赛" })).toBeNull();
 });

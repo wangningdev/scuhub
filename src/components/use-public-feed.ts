@@ -1,10 +1,18 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { Post, PublicSource } from "@/types";
+import type { PublicFeed } from "@/types";
 
-interface Feed { posts: Post[]; lastUpdatedAt: string; source?: string; sources?: PublicSource[] }
-export function usePublicFeed(initial: Feed): Feed {
-  const [feed, setFeed] = useState(initial);
+type InitialFeed = Pick<PublicFeed, "posts" | "lastUpdatedAt" | "nowIso"> & Partial<Pick<PublicFeed, "source" | "sources" | "rankingAvailable">>;
+
+export function usePublicFeed(initial: InitialFeed): PublicFeed {
+  const [feed, setFeed] = useState<PublicFeed>(() => ({
+    posts: initial.posts,
+    lastUpdatedAt: initial.lastUpdatedAt,
+    nowIso: initial.nowIso,
+    source: initial.source ?? "unavailable",
+    sources: initial.sources ?? [],
+    rankingAvailable: initial.rankingAvailable ?? false,
+  }));
   useEffect(() => {
     let active = true;
     let pending = false;
@@ -15,7 +23,7 @@ export function usePublicFeed(initial: Feed): Feed {
       try {
         const response = await fetch("/api/posts", { signal: controller.signal });
         if (!response.ok) throw new Error("unavailable");
-        const next: Feed = await response.json();
+        const next: PublicFeed = await response.json();
         if (!Array.isArray(next.posts) || typeof next.lastUpdatedAt !== "string") throw new Error("invalid feed");
         if (active) setFeed(next);
       } catch {

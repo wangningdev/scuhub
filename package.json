@@ -14,12 +14,15 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "crawl": "tsx scripts/crawl-worker.ts",
+    "reconcile:times": "tsx scripts/reconcile-published-times.ts",
+    "sync:taxonomy": "tsx scripts/sync-source-taxonomy.ts",
     "probe:sources": "tsx scripts/probe-sources.ts",
     "check:links": "tsx scripts/check-links.ts",
     "verify": "npm run lint && npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.114.0",
+    "@tesseract.js-data/chi_sim": "^1.0.0",
     "@vercel/analytics": "^2.0.1",
     "cheerio": "^1.2.0",
     "date-fns": "^4.4.0",
@@ -27,6 +30,7 @@
     "next": "16.3.4",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "tesseract.js": "^7.0.0",
     "zod": "^4.5.4"
   },
   "devDependencies": {

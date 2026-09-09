@@ -14,7 +14,9 @@ function mapPost(row: DbPost): Post {
     category:row.category as Post["category"], audience:(row.audience as Post["audience"]) ?? ["all"],
     campus:(row.campus as Post["campus"]) ?? ["all"], publishedAt:String(row.published_at),
     publishedPrecision:row.published_precision === "datetime" ? "datetime" : "date",
-    summary:row.summary ? String(row.summary) : undefined, isHot:Boolean(row.is_hot),
+    summary:row.summary ? String(row.summary) : undefined,
+    sourceViewCount: row.source_view_count == null ? undefined : Number(row.source_view_count),
+    clickCount7d: Number(row.click_count_7d ?? 0), isHot:Boolean(row.is_hot),
     status:row.status as Post["status"], fingerprint:String(row.fingerprint),
     firstSeenAt:String(row.first_seen_at), updatedAt:String(row.updated_at),
     deadlineAt:row.deadline_at ? String(row.deadline_at) : undefined,
@@ -22,6 +24,13 @@ function mapPost(row: DbPost): Post {
     deadlineText:row.deadline_text ? String(row.deadline_text) : undefined,
     deadlineConfidence:row.deadline_confidence == null ? undefined : Number(row.deadline_confidence),
     manualOverrides:(row.manual_overrides as string[]) ?? [],
+    contentKind: row.content_kind === "event" ? "event" : "notice",
+    topics: (row.topics as string[]) ?? [],
+    eventStartAt: row.event_start_at ? String(row.event_start_at) : undefined,
+    eventEndAt: row.event_end_at ? String(row.event_end_at) : undefined,
+    eventLocation: row.event_location ? String(row.event_location) : undefined,
+    eventOrganizer: row.event_organizer ? String(row.event_organizer) : undefined,
+    sourceViewCountUpdatedAt: row.source_view_count_updated_at ? String(row.source_view_count_updated_at) : undefined,
   };
 }
 
@@ -31,7 +40,7 @@ function cachePath() {
   return process.env.PUBLIC_FEED_CACHE_PATH?.trim() || "";
 }
 
-function isCachedFeed(value: unknown): value is Pick<PublicFeed, "posts" | "sources" | "lastUpdatedAt"> {
+function isCachedFeed(value: unknown): value is Pick<PublicFeed, "posts" | "sources" | "lastUpdatedAt" | "rankingAvailable"> {
   if (!value || typeof value !== "object") return false;
   const feed = value as Record<string, unknown>;
   return Array.isArray(feed.posts) && Array.isArray(feed.sources) && typeof feed.lastUpdatedAt === "string";
@@ -45,7 +54,7 @@ async function readCachedFeed(nowIso: string): Promise<PublicFeed | null> {
     if (!details.isFile() || details.size > maxCacheBytes) return null;
     const parsed: unknown = JSON.parse(await readFile(/* turbopackIgnore: true */ path, "utf8"));
     if (!isCachedFeed(parsed)) return null;
-    return { ...parsed, source: "cache", nowIso };
+    return { ...parsed, rankingAvailable: parsed.rankingAvailable === true, source: "cache", nowIso };
   } catch {
     return null;
   }
@@ -61,6 +70,7 @@ async function writeCachedFeed(feed: PublicFeed) {
       posts: feed.posts,
       sources: feed.sources,
       lastUpdatedAt: feed.lastUpdatedAt,
+      rankingAvailable: feed.rankingAvailable,
     }), { encoding: "utf8", mode: 0o600 });
     await rename(temporary, path);
   } catch {
@@ -70,21 +80,33 @@ async function writeCachedFeed(feed: PublicFeed) {
 
 export async function getPublicPosts(): Promise<PublicFeed> {
   const nowIso = new Date().toISOString();
-  const unavailable: PublicFeed = { posts: [], sources: [], lastUpdatedAt: "", source: "unavailable", nowIso };
+  const unavailable: PublicFeed = { posts: [], sources: [], lastUpdatedAt: "", source: "unavailable", rankingAvailable: false, nowIso };
   const cachedOrUnavailable = async () => (await readCachedFeed(nowIso)) ?? unavailable;
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return cachedOrUnavailable();
   try {
     const client=createClient(url,key,{auth:{persistSession:false}});
-    const [{data,error},sourceResult]=await Promise.all([
+    const [{data,error},sourceResult,rankingResult]=await Promise.all([
       client.from("posts").select("*").eq("status","published").order("published_at",{ascending:false}).limit(200),
       client.from("sources").select("id,name,last_success_at,consecutive_failures").eq("enabled",true),
+      client.rpc("get_public_post_click_counts"),
     ]);
     if (error) return cachedOrUnavailable();
-    const mapped=(data ?? []).map((row)=>mapPost(row as DbPost));
+    const clickCounts = new Map<string, number>(
+      (rankingResult.data ?? []).map((row: Record<string, unknown>) => [
+        String(row.post_id),
+        Number(row.click_count ?? 0),
+      ]),
+    );
+    const mapped=(data ?? []).map((row)=>({
+      ...mapPost(row as DbPost),
+      clickCount7d: clickCounts.get(String(row.id)) ?? 0,
+    }));
     const sources: PublicSource[] = (sourceResult.data ?? []).map(row => ({id:row.id,name:row.name,lastSuccessAt:row.last_success_at,consecutiveFailures:row.consecutive_failures}));
-    const feed: PublicFeed = { posts:mapped, sources, lastUpdatedAt:mapped.reduce((latest,post)=>post.updatedAt>latest?post.updatedAt:latest,""), source:"supabase", nowIso };
+    const sevenDaysAgo = Date.now() - 7 * 86400000;
+    const officialRankingAvailable = mapped.some((post) => Date.parse(post.publishedAt) >= sevenDaysAgo && post.sourceViewCount != null);
+    const feed: PublicFeed = { posts:mapped, sources, lastUpdatedAt:mapped.reduce((latest,post)=>post.updatedAt>latest?post.updatedAt:latest,""), source:"supabase", rankingAvailable: officialRankingAvailable, nowIso };
     await writeCachedFeed(feed);
     return feed;
   } catch {

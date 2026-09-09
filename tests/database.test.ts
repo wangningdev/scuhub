@@ -6,11 +6,50 @@ beforeAll(async()=>{
   await db.exec("create role anon; create role authenticated; create role service_role;");
   await db.exec(readFileSync("supabase/migrations/202609030001_initial.sql","utf8").replace("create extension if not exists pgcrypto;",""));
   await db.exec(readFileSync("supabase/migrations/202609070001_production_safety.sql","utf8"));
+  await db.exec(readFileSync("supabase/migrations/202609080001_workspace_redesign.sql","utf8"));
+  await db.exec(readFileSync("supabase/migrations/202609090001_content_deepening.sql","utf8"));
+  await db.exec(readFileSync("supabase/migrations/202609090002_public_service_sources.sql","utf8"));
 },30000);
 afterAll(()=>db.close());
 test("anonymous role cannot execute privileged functions",async()=>{
   const {rows}=await db.query<{allowed:boolean}>("select has_function_privilege('anon','public.submit_link_report(text,text,text,text)','execute') as allowed");
   expect(rows[0].allowed).toBe(false);
+  const clicks=await db.query<{allowed:boolean}>("select has_table_privilege('anon','public.post_clicks','select') as allowed");
+  expect(clicks.rows[0].allowed).toBe(false);
+  expect((await db.query<{allowed:boolean}>("select has_table_privilege('anon','public.event_candidates','select') as allowed")).rows[0].allowed).toBe(false);
+  expect((await db.query<{allowed:boolean}>("select has_function_privilege('anon','public.review_deadline(uuid,text,timestamptz,text)','execute') as allowed")).rows[0].allowed).toBe(false);
+});
+test("deadline and event candidates require explicit review before publication",async()=>{
+  const token=(await db.query<{token:string}>("select public.acquire_crawl('health') as token")).rows[0].token;
+  const record={title:"关于大学生医保缴费的通知",url:"https://xyy.scu.edu.cn/info/1093/2999.htm",published_at:"2026-09-08T00:00:00+08:00",published_precision:"date",fingerprint:"1".repeat(64),deadline_at:"2026-09-20T23:59:00+08:00",deadline_text:"9月20日截止",deadline_confidence:0.9,category:"校园办事",audience:["undergraduate","graduate"],campus:["all"],content_kind:"notice",topics:["医保健康"]};
+  await db.query("select public.finish_crawl_v2('health',$1,$2::jsonb,null,true)",[token,JSON.stringify([record])]);
+  const post=(await db.query<{id:string;deadline_status:string}>("select id,deadline_status from posts where fingerprint=$1",[record.fingerprint])).rows[0];
+  expect(post.deadline_status).toBe("pending");
+  expect((await db.query<{ok:boolean}>("select public.review_deadline($1,'confirmed',$2,'人工核对') as ok",[post.id,"2026-09-20T23:59:00+08:00"])).rows[0].ok).toBe(true);
+  const candidate={source_article_url:"https://pe.scu.edu.cn/info/1061/5999.htm",source_article_title:"校园活动预告",source_published_at:"2026-09-08T00:00:00+08:00",raw_text:"讲座 9月12日 19:00 望江校区",name:"人工智能学术讲座",event_start_at:"2026-09-12T19:00:00+08:00",location:"望江校区",campus:["wangjiang"],organizer:"图书馆",event_type:"学术讲座",confidence:0.8,fingerprint:"2".repeat(64)};
+  await db.query("select public.ingest_event_candidates('campus-events',$1::jsonb)",[JSON.stringify([candidate])]);
+  const event=(await db.query<{id:string}>("select id from event_candidates where fingerprint=$1",[candidate.fingerprint])).rows[0];
+  expect((await db.query<{count:number}>("select count(*)::int as count from posts where fingerprint=$1",[candidate.fingerprint])).rows[0].count).toBe(0);
+  expect((await db.query<{ok:boolean}>("select public.review_event_candidate($1,'confirmed',$2::jsonb) as ok",[event.id,JSON.stringify({name:candidate.name,eventStartAt:candidate.event_start_at,eventType:"学术讲座",campus:["wangjiang"]})])).rows[0].ok).toBe(true);
+  expect((await db.query<{kind:string}>("select content_kind as kind from posts where fingerprint=$1",[candidate.fingerprint])).rows[0].kind).toBe("event");
+  await db.query("delete from posts where fingerprint in ($1,$2)",[record.fingerprint,candidate.fingerprint]);
+  await db.query("delete from event_candidates where id=$1",[event.id]);
+});
+test("clicks deduplicate per day and reject hidden posts",async()=>{
+  const token=(await db.query<{token:string}>("select public.acquire_crawl('jwc') as token")).rows[0].token;
+  const record={title:"点击统计测试通知",url:"https://jwc.scu.edu.cn/info/1069/11999.htm",published_at:new Date().toISOString(),published_precision:"datetime",fingerprint:"d".repeat(64)};
+  await db.query("select public.finish_crawl('jwc',$1,$2::jsonb,null,true)",[token,JSON.stringify([record])]);
+  const post=(await db.query<{id:string}>("select id from posts where fingerprint=$1",[record.fingerprint])).rows[0];
+  expect((await db.query<{ok:boolean}>("select public.record_post_click($1,$2) as ok",[post.id,"e".repeat(64)])).rows[0].ok).toBe(true);
+  await db.query("insert into post_clicks(post_id,clicked_on,visitor_day_hash) values($1,(now() at time zone 'Asia/Shanghai')::date-31,$2)",[post.id,"f".repeat(64)]);
+  await db.query("select public.record_post_click($1,$2)",[post.id,"e".repeat(64)]);
+  expect((await db.query<{click_count:number}>("select click_count from public.get_public_post_click_counts() where post_id=$1",[post.id])).rows[0].click_count).toBe(1);
+  expect((await db.query<{count:number}>("select count(*)::int as count from post_clicks where clicked_on < (now() at time zone 'Asia/Shanghai')::date-30")).rows[0].count).toBe(0);
+  await db.query("insert into post_clicks(post_id,clicked_on,visitor_day_hash) values ($1,(now() at time zone 'Asia/Shanghai')::date-1,$2),($1,(now() at time zone 'Asia/Shanghai')::date-6,$3),($1,(now() at time zone 'Asia/Shanghai')::date-7,$4)",[post.id,"e".repeat(64),"a".repeat(64),"b".repeat(64)]);
+  expect((await db.query<{click_count:number}>("select click_count from public.get_public_post_click_counts() where post_id=$1",[post.id])).rows[0].click_count).toBe(3);
+  await db.query("update posts set status='hidden' where id=$1",[post.id]);
+  expect((await db.query<{ok:boolean}>("select public.record_post_click($1,$2) as ok",[post.id,"f".repeat(64)])).rows[0].ok).toBe(false);
+  await db.query("delete from posts where id=$1",[post.id]);
 });
 test("concurrent feedback is limited to five",async()=>{
   const result=await Promise.all(Array.from({length:12},()=>db.query<{ok:boolean}>("select public.submit_link_report('jwc','其他','test',$1) as ok",["a".repeat(64)])));

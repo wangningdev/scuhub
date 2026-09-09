@@ -7,7 +7,8 @@ import { posts } from "@/data/posts";
 import { listDate, normalizeNoticeUrl } from "../worker/parser";
 vi.mock("server-only",()=>({}));
 const query=vi.hoisted(()=>vi.fn());
-vi.mock("@supabase/supabase-js",()=>({createClient:()=>({from:()=>({select:()=>({eq:()=>({order:()=>({limit:query}),then:(resolve:(value:unknown)=>unknown)=>Promise.resolve({data:[]}).then(resolve)})})})})}));
+const rpc=vi.hoisted(()=>vi.fn().mockResolvedValue({data:[],error:null}));
+vi.mock("@supabase/supabase-js",()=>({createClient:()=>({rpc,from:()=>({select:()=>({eq:()=>({order:()=>({limit:query}),then:(resolve:(value:unknown)=>unknown)=>Promise.resolve({data:[]}).then(resolve)})})})})}));
 afterEach(()=>{vi.unstubAllEnvs();vi.clearAllMocks();});
 test("date-only notices never enter an exact 24 hour window",()=>{
   expect(isTodayPost({...posts[0],publishedPrecision:"date"},Date.parse(posts[0].publishedAt)+1000)).toBe(false);

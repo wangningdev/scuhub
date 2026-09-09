@@ -1,9 +1,14 @@
-import { fetchServerSource, parseServerSource, serverSourceConfig, type ServerSourceId } from "../src/lib/server-crawler";
+import { fetchServerSource, fetchOfficialPublication, parseServerSource, serverSourceConfig, enabledSourceIds } from "../src/lib/server-crawler";
 
-const sourceIds: ServerSourceId[] = ["jwc", "xgb", "ygb"];
+const sourceIds = enabledSourceIds;
 async function main() {
   const results = await Promise.allSettled(sourceIds.map(async (sourceId) => {
     const notices = parseServerSource(sourceId, await fetchServerSource(sourceId));
+    if (serverSourceConfig[sourceId].kind === "detail-html") {
+      for (const notice of notices) {
+        if (!await fetchOfficialPublication(sourceId, notice.url)) throw new Error("publication_unavailable");
+      }
+    }
     console.log(`${sourceId} OK ${notices.length} ${serverSourceConfig[sourceId].url}`);
     return notices.length;
   }));

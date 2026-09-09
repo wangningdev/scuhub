@@ -1,6 +1,6 @@
-import { crawlServerSource, type ServerSourceId } from "../src/lib/server-crawler";
+import { crawlServerSource, enabledSourceIds } from "../src/lib/server-crawler";
 
-const sourceIds: ServerSourceId[] = ["jwc", "xgb", "ygb"];
+const sourceIds = enabledSourceIds;
 async function main() {
   const results = await Promise.allSettled(sourceIds.map(async (sourceId) => {
     const result = await crawlServerSource(sourceId);

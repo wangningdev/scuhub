@@ -15,6 +15,7 @@ export interface Preferences {
   campus: Campus;
   followedCategories: Category[];
   dismissedDeadlineIds: string[];
+  onboardingComplete: boolean;
 }
 export const defaultPreferences: Preferences = {
   favoriteSiteIds: [],
@@ -22,6 +23,7 @@ export const defaultPreferences: Preferences = {
   campus: "all",
   followedCategories: [],
   dismissedDeadlineIds: [],
+  onboardingComplete: false,
 };
 export function parsePreferences(raw: string | null): Preferences {
   try {
@@ -33,18 +35,40 @@ export function parsePreferences(raw: string | null): Preferences {
             ...new Set(a.filter((x): x is string => typeof x === "string")),
           ].slice(0, 1000)
         : [];
+    const audience = audiences.includes(v.audience) ? v.audience : "all";
     return {
       favoriteSiteIds: strings(v.favoriteSiteIds),
-      audience: audiences.includes(v.audience) ? v.audience : "all",
+      audience,
       campus: campuses.includes(v.campus) ? v.campus : "all",
       followedCategories: strings(v.followedCategories).filter(
         (x): x is Category => categories.slice(1).includes(x as Category),
       ),
       dismissedDeadlineIds: strings(v.dismissedDeadlineIds),
+      onboardingComplete:
+        typeof v.onboardingComplete === "boolean"
+          ? v.onboardingComplete
+          : audience === "undergraduate" || audience === "graduate",
     };
   } catch {
     return defaultPreferences;
   }
+}
+export function normalizeSearchTerm(value: string) {
+  return value
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s·—_\-（）()]+/g, "")
+    .replace(/(?:官方网站|官网|网站|系统|平台)$/g, "")
+    .trim();
+}
+export function exactSiteMatches(items: Site[], query: string) {
+  const normalized = normalizeSearchTerm(query);
+  if (!normalized) return [];
+  return items.filter((site) =>
+    [site.name, ...(site.alias ?? [])].some(
+      (name) => normalizeSearchTerm(name) === normalized,
+    ),
+  );
 }
 export function matchFilters(
   item: Site | Post,
@@ -76,7 +100,7 @@ export function searchPosts(items: Post[], query: string) {
     .filter(
       (p) =>
         p.status === "published" &&
-        [p.title, p.source, p.summary, p.category]
+        [p.title, p.source, p.summary, p.category, ...p.topics, p.eventLocation, p.eventOrganizer]
           .join(" ")
           .toLowerCase()
           .includes(q),

@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import type { Category, Post, PublicSource } from "@/types";
+import type { Category, Post, PublicFeedSource, PublicSource } from "@/types";
 import { matchFilters, searchPosts } from "@/lib/frontend";
 import { usePreferences, useNow } from "./preferences";
 import { usePublicFeed } from "./use-public-feed";
@@ -24,12 +24,12 @@ export function NewsExplorer({
   posts: Post[];
   lastUpdatedAt: string;
   initialCategory?: Category | "全部";
-  source?: string;
+  source?: PublicFeedSource;
   sources?: PublicSource[];
   nowIso: string;
 }) {
   const { prefs } = usePreferences();
-  const live = usePublicFeed({ posts, lastUpdatedAt, source, sources });
+  const live = usePublicFeed({ posts, lastUpdatedAt, nowIso, source, sources });
   const now = useNow(nowIso);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | "全部">(initialCategory);

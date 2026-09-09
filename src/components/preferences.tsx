@@ -13,11 +13,13 @@ import {
   parsePreferences,
   type Preferences,
 } from "@/lib/frontend";
-const KEY = "scu24h.preferences.v1";
+const KEY = "scu24h.preferences.v2";
+const LEGACY_KEY = "scu24h.preferences.v1";
 const Context = createContext<{
   prefs: Preferences;
   setPrefs: Dispatch<SetStateAction<Preferences>>;
-}>({ prefs: defaultPreferences, setPrefs: () => {} });
+  ready: boolean;
+}>({ prefs: defaultPreferences, setPrefs: () => {}, ready: false });
 export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [prefs, setPrefs] = useState(defaultPreferences);
   const [ready, setReady] = useState(false);
@@ -26,7 +28,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     queueMicrotask(() => {
       if (!active) return;
       try {
-        setPrefs(parsePreferences(localStorage.getItem(KEY)));
+        setPrefs(
+          parsePreferences(
+            localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY),
+          ),
+        );
       } catch {}
       setReady(true);
     });
@@ -114,7 +120,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     return () => controller.abort();
   }, []);
   return (
-    <Context.Provider value={{ prefs, setPrefs }}>{children}</Context.Provider>
+    <Context.Provider value={{ prefs, setPrefs, ready }}>{children}</Context.Provider>
   );
 }
 export function usePreferences() {

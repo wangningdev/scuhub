@@ -1,10 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { crawlServerSource, type ServerSourceId } from "@/lib/server-crawler";
+import { crawlServerSource, enabledSourceIds, type ServerSourceId } from "@/lib/server-crawler";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const sourceIds = new Set<ServerSourceId>(["jwc", "xgb", "ygb"]);
+const sourceIds = new Set<ServerSourceId>(enabledSourceIds);
 
 function authorized(request: Request, sourceId: ServerSourceId) {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
