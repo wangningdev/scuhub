@@ -136,6 +136,7 @@ test("first visit requires an identity and exposes all four navigation modes", a
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "先选择你的身份" })).toBeNull());
   expect(JSON.parse(localStorage.getItem(key)!).onboardingComplete).toBe(true);
   for (const label of ["时间线", "分板块", "热门排行", "校园网站"]) expect(screen.getAllByRole("link", { name: label })).toHaveLength(2);
+  for (const link of screen.getAllByRole("link", { name: "时间线" })) expect(link.getAttribute("href")).toBe("/timeline");
 });
 
 test("timeline sorts an unsorted feed by the official publication instant", async () => {
