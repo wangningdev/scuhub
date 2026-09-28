@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import {
+  ArrowUp,
   BellRing,
   CalendarClock,
   CalendarDays,
@@ -26,7 +27,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { sources as sourceCatalog } from "@/data/sources";
 import { topicCatalog } from "@/lib/taxonomy";
 import {
@@ -162,6 +163,30 @@ function Timeline({ posts, now }: { posts: Post[]; now: number }) {
       <div className="timeline-day-items">{items.map((post) => <PostItem key={post.id} post={post} now={now} />)}</div>
     </section>
   ))}</div>;
+}
+
+function BackToTop() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setVisible(window.scrollY > 700);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  if (!visible) return null;
+  return (
+    <button
+      type="button"
+      className="back-to-top"
+      aria-label="回到页面顶部"
+      onClick={() => {
+        const reduceMotion = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+      }}
+    >
+      <ArrowUp size={20} aria-hidden="true" />
+    </button>
+  );
 }
 
 function EmptyState({ title, detail }: { title: string; detail: string }) {
@@ -332,5 +357,6 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
     {settingsOpen && <div className="mobile-settings-layer" role="dialog" aria-modal="true" aria-labelledby="settings-title"><button className="settings-backdrop" aria-label="关闭设置" onClick={() => setSettingsOpen(false)} /><section className="mobile-settings"><header><h2 id="settings-title">身份与校区</h2><button className="icon-button" aria-label="关闭设置" onClick={() => setSettingsOpen(false)}><X size={20} /></button></header><label>身份<select value={preferences.audience} onChange={(event) => chooseAudience(event.target.value as "undergraduate" | "graduate")}><option value="undergraduate">本科生</option><option value="graduate">研究生</option></select></label><label>校区<select value={preferences.campus} onChange={(event) => setPreferences((current) => ({ ...current, campus: event.target.value as typeof current.campus }))}>{Object.entries(campusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><div className="privacy-box"><Settings2 size={18} /><p>偏好仅保存在当前设备。本站只聚合无需登录即可查看的公开信息。</p></div></section></div>}
     {ready && !preferences.onboardingComplete && <IdentityGate choose={chooseAudience} />}
     {reportSite && <LinkReportDialog site={reportSite} onClose={() => setReportSite(null)} />}
+    <BackToTop />
   </div>;
 }
