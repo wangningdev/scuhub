@@ -46,6 +46,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  window.history.replaceState({}, "", "/");
 });
 function Probe() {
   const { prefs, setPrefs } = usePreferences();
@@ -188,4 +189,32 @@ test("topic chips have a stable order and changing category clears a stale topic
   fireEvent.change(screen.getByRole("combobox", { name: "类别" }), { target: { value: "教务学习" } });
   expect(screen.getByRole("link", { name: "小语种课程报名通知" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "学科竞赛" })).toBeNull();
+});
+
+test("workspace navigation reuses the feed and follows history and category links", async () => {
+  const fetchMock = vi.fn().mockRejectedValue(new Error("offline"));
+  vi.stubGlobal("fetch", fetchMock);
+  localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", onboardingComplete: true }));
+  render(<PreferencesProvider><CampusWorkspace view="timeline" allSites={sites} initialFeed={{ posts, sources: [], lastUpdatedAt: posts[0].updatedAt, source: "cache", rankingAvailable: false, nowIso: "2026-09-08T12:00:00+08:00" }} /></PreferencesProvider>);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const initialRequests = fetchMock.mock.calls.length;
+  fireEvent.click(screen.getAllByRole("link", { name: "分板块" })[0]);
+  expect(screen.getByRole("heading", { name: "分板块浏览" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/sections");
+  fireEvent.click(screen.getAllByRole("link", { name: "查看更多" })[0]);
+  expect(screen.getByRole("heading", { name: "教务学习" })).toBeTruthy();
+  expect(new URLSearchParams(window.location.search).get("category")).toBe("教务学习");
+  fireEvent.click(screen.getByRole("link", { name: "返回全部板块" }));
+  expect(screen.getByRole("heading", { name: "分板块浏览" })).toBeTruthy();
+  fireEvent.click(screen.getAllByRole("link", { name: "校园网站" })[0]);
+  expect(screen.getByRole("heading", { name: "校园网站导航" })).toBeTruthy();
+  fireEvent.click(screen.getAllByRole("link", { name: "热门排行" })[0]);
+  expect(screen.getByRole("heading", { name: "近 7 天官网热度" })).toBeTruthy();
+  window.history.replaceState({}, "", "/sections?category=" + encodeURIComponent("生活服务"));
+  fireEvent(window, new PopStateEvent("popstate"));
+  expect(screen.getByRole("heading", { name: "校园生活" })).toBeTruthy();
+  window.history.replaceState({}, "", "/timeline");
+  fireEvent(window, new PopStateEvent("popstate"));
+  expect(screen.getByRole("heading", { name: "校园通知时间线" })).toBeTruthy();
+  expect(fetchMock.mock.calls.length).toBe(initialRequests);
 });
