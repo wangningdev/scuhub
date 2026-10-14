@@ -138,6 +138,27 @@ test("first visit requires an identity and exposes all four navigation modes", a
   for (const label of ["时间线", "分板块", "热门排行", "校园网站"]) expect(screen.getAllByRole("link", { name: label })).toHaveLength(2);
 });
 
+test("an empty successful feed renders without invalid date errors", () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  render(<PreferencesProvider><CampusWorkspace view="timeline" allSites={sites} initialFeed={{ posts: [], sources: [], lastUpdatedAt: "", source: "supabase", rankingAvailable: false, nowIso: "2026-10-14T10:00:00+08:00" }} /></PreferencesProvider>);
+  expect(screen.getByText("暂无已发布通知")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "校园通知时间线" })).toBeTruthy();
+  const sourceSelector = screen.getByRole("combobox", { name: "来源" }) as HTMLSelectElement;
+  expect([...sourceSelector.options].map(option => option.value)).toEqual(expect.arrayContaining(["gs", "tuanwei"]));
+});
+
+test("clearing global search closes the results while returning focus to the input", () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  const { container } = render(<PreferencesProvider><CampusWorkspace view="timeline" allSites={sites} initialFeed={{ posts, sources: [], lastUpdatedAt: posts[0].updatedAt, source: "supabase", rankingAvailable: false, nowIso: "2026-10-14T10:00:00+08:00" }} /></PreferencesProvider>);
+  const input = screen.getByRole("textbox", { name: "全局搜索" });
+  fireEvent.change(input, { target: { value: "电子图像" } });
+  expect(container.querySelector(".search-popover")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "清空搜索" }));
+  expect((input as HTMLInputElement).value).toBe("");
+  expect(document.activeElement).toBe(input);
+  expect(container.querySelector(".search-popover")).toBeNull();
+});
+
 test("timeline sorts an unsorted feed by the official publication instant", async () => {
   localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", campus: "all", onboardingComplete: true }));
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));

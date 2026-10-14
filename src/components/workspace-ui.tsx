@@ -96,11 +96,11 @@ export function Header() {
     <header className="app-header">
       <div className="workspace header-inner">
         <Link href="/" className="wordmark">
-          <span className="logo-mark">川</span>
+          <span className="logo-mark">万</span>
           <span>
-            川大<span className="brand-text">24H</span>
+            万事屋
           </span>
-          <span className="brand-caption">你的校园信息入口</span>
+          <span className="brand-caption">个人信息小站</span>
         </Link>
         <nav className="desktop-nav" aria-label="主导航">
           {nav}
@@ -125,7 +125,7 @@ export function Header() {
         }}
       >
         <div className="dialog-heading">
-          <b>川大24H</b>
+          <b>万事屋</b>
           <button
             className="icon-button"
             aria-label="关闭导航菜单"
@@ -147,10 +147,10 @@ export function Footer() {
   return (
     <footer className="workspace footer">
       <span>
-        校园信息小站 · 川大24H <span className="muted">· 非官方校园信息入口</span>
+        万事屋 <span className="muted">· 个人信息小站</span>
       </span>
       <span className="footer-details">
-        <span>办理事项以官方原文为准 · 偏好仅保存在本机</span>
+        <span>办理事项以原网站内容为准 · 偏好仅保存在本机</span>
         {icpNumber && <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">{icpNumber}</a>}
         {policeNumber && policeCode && <a href={`https://beian.mps.gov.cn/#/query/webSearch?code=${encodeURIComponent(policeCode)}`} target="_blank" rel="noopener noreferrer">{policeNumber}</a>}
       </span>
@@ -446,7 +446,7 @@ export function DeadlineList({ posts, now }: { posts: Post[]; now: number }) {
 }
 export function SourceNote({sources,now}: {sources?: PublicSource[];now:number}) {
   if (!sources?.length) return null;
-  return <div className="panel-note" aria-label="官方来源采集状态">{sources.map(s => {
+  return <div className="panel-note" aria-label="公开来源采集状态">{sources.map(s => {
     const delayed = s.consecutiveFailures >= 3 || (!!s.lastSuccessAt && now-Date.parse(s.lastSuccessAt)>1800000);
     return <p key={s.id}>{s.name} · {!s.lastSuccessAt ? "尚未成功检查" : `最近检查 ${formatDate(s.lastSuccessAt,true)}`}{delayed ? " · 更新可能延迟" : ""}</p>;
   })}</div>;

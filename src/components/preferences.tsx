@@ -69,7 +69,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         context.registerTool(
           {
             name: "set_campus_information_preferences",
-            title: "设置川大24H偏好",
+            title: "设置万事屋偏好",
             description: "设置当前设备的人群、校区和关注分类",
             inputSchema: {
               type: "object",

@@ -78,8 +78,12 @@ async function writeCachedFeed(feed: PublicFeed) {
   }
 }
 
-export async function getPublicPosts(): Promise<PublicFeed> {
+export async function getPublicPosts(options: { preferCache?: boolean } = {}): Promise<PublicFeed> {
   const nowIso = new Date().toISOString();
+  if (options.preferCache) {
+    const cached = await readCachedFeed(nowIso);
+    if (cached) return cached;
+  }
   const unavailable: PublicFeed = { posts: [], sources: [], lastUpdatedAt: "", source: "unavailable", rankingAvailable: false, nowIso };
   const cachedOrUnavailable = async () => (await readCachedFeed(nowIso)) ?? unavailable;
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -87,10 +91,11 @@ export async function getPublicPosts(): Promise<PublicFeed> {
   if (!url || !key) return cachedOrUnavailable();
   try {
     const client=createClient(url,key,{auth:{persistSession:false}});
+    const signal = AbortSignal.timeout(8000);
     const [{data,error},sourceResult,rankingResult]=await Promise.all([
-      client.from("posts").select("*").eq("status","published").order("published_at",{ascending:false}).limit(200),
-      client.from("sources").select("id,name,last_success_at,consecutive_failures").eq("enabled",true),
-      client.rpc("get_public_post_click_counts"),
+      client.from("posts").select("*").eq("status","published").order("published_at",{ascending:false}).limit(200).abortSignal(signal),
+      client.from("sources").select("id,name,last_success_at,consecutive_failures").eq("enabled",true).abortSignal(signal),
+      client.rpc("get_public_post_click_counts").abortSignal(signal),
     ]);
     if (error) return cachedOrUnavailable();
     const clickCounts = new Map<string, number>(

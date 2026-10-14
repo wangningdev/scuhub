@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isTodayPost } from "@/lib/frontend";
@@ -8,7 +8,13 @@ import { listDate, normalizeNoticeUrl } from "../worker/parser";
 vi.mock("server-only",()=>({}));
 const query=vi.hoisted(()=>vi.fn());
 const rpc=vi.hoisted(()=>vi.fn().mockResolvedValue({data:[],error:null}));
-vi.mock("@supabase/supabase-js",()=>({createClient:()=>({rpc,from:()=>({select:()=>({eq:()=>({order:()=>({limit:query}),then:(resolve:(value:unknown)=>unknown)=>Promise.resolve({data:[]}).then(resolve)})})})})}));
+vi.mock("@supabase/supabase-js",()=>({createClient:()=>({
+  rpc:()=>({abortSignal:()=>rpc()}),
+  from:()=>({select:()=>({eq:()=>({
+    order:()=>({limit:()=>({abortSignal:()=>query()})}),
+    abortSignal:()=>Promise.resolve({data:[]}),
+  })})}),
+})}));
 afterEach(()=>{vi.unstubAllEnvs();vi.clearAllMocks();});
 test("date-only notices never enter an exact 24 hour window",()=>{
   expect(isTodayPost({...posts[0],publishedPrecision:"date"},Date.parse(posts[0].publishedAt)+1000)).toBe(false);
@@ -54,5 +60,31 @@ test("the last successful public feed is used when Supabase is unavailable",asyn
     expect(await getPublicPosts()).toMatchObject({posts:[],source:"unavailable"});
   } finally {
     await rm(directory,{recursive:true,force:true});
+  }
+});
+
+test("cache-first pages return immediately without stalled database queries and live mode remains unchanged", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "scu24h-cache-first-"));
+  const cache = join(directory, "public-feed.json");
+  try {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "public");
+    vi.stubEnv("PUBLIC_FEED_CACHE_PATH", cache);
+    const snapshot = { posts: [posts[0]], sources: [], lastUpdatedAt: posts[0].updatedAt, rankingAvailable: false };
+    await writeFile(cache, JSON.stringify(snapshot));
+    query.mockImplementation(() => new Promise(() => {}));
+    const { getPublicPosts } = await import("@/lib/posts");
+    expect(await getPublicPosts({ preferCache: true })).toMatchObject({ ...snapshot, source: "cache" });
+    expect(query).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+
+    query.mockResolvedValue({ data: [], error: null });
+    expect(await getPublicPosts()).toMatchObject({ posts: [], source: "supabase" });
+    expect(query).toHaveBeenCalledOnce();
+    await unlink(cache);
+    expect(await getPublicPosts({ preferCache: true })).toMatchObject({ posts: [], source: "supabase" });
+    expect(query).toHaveBeenCalledTimes(2);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
 });

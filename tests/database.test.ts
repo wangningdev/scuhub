@@ -9,6 +9,7 @@ beforeAll(async()=>{
   await db.exec(readFileSync("supabase/migrations/202609080001_workspace_redesign.sql","utf8"));
   await db.exec(readFileSync("supabase/migrations/202609090001_content_deepening.sql","utf8"));
   await db.exec(readFileSync("supabase/migrations/202609090002_public_service_sources.sql","utf8"));
+  await db.exec(readFileSync("supabase/migrations/202609090003_more_student_sources.sql","utf8"));
 },30000);
 afterAll(()=>db.close());
 test("anonymous role cannot execute privileged functions",async()=>{

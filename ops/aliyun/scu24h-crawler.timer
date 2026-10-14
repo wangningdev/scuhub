@@ -1,0 +1,13 @@
+# Managed by SCU24H Aliyun deployment files.
+[Unit]
+Description=Collect SCU24H public notices every ten minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=10min
+RandomizedDelaySec=30
+Persistent=true
+Unit=scu24h-crawler.service
+
+[Install]
+WantedBy=timers.target

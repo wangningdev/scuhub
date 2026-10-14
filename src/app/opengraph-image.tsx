@@ -1,7 +1,14 @@
 import { ImageResponse } from "next/og";
-export const alt = "校园信息小站｜川大24H 非官方校园信息入口";
+import { ogTextPaths } from "@/lib/og-text-paths";
+export const alt = "万事屋｜个人信息小站";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
+
+function OutlinedText({ name, color = "#25272b" }: { name: keyof typeof ogTextPaths; color?: string }) {
+  const text = ogTextPaths[name];
+  return <svg width={text.width} height={text.height} viewBox={`0 0 ${text.width} ${text.height}`} role="img" aria-label={text.text}><path d={text.path} fill={color} /></svg>;
+}
+
 export default function OpenGraphImage() {
   return new ImageResponse(
     <div
@@ -38,9 +45,9 @@ export default function OpenGraphImage() {
             color: "white",
           }}
         >
-          川
+          <svg width="60" height="60" viewBox="0 0 64 64"><path d="M16 18H48M25 29H44L40 47C39.5 49 37 50 33 48M32 19C31 34 25 44 17 49" fill="none" stroke="white" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </div>
-        校园信息小站 · 川大24H
+        <OutlinedText name="brand" />
       </div>
       <div
         style={{
@@ -53,14 +60,14 @@ export default function OpenGraphImage() {
           gap: 24,
         }}
       >
-        <div style={{ fontSize: 46, fontWeight: 700 }}>你的校园信息入口</div>
-        <div style={{ fontSize: 24, color: "#757b84" }}>
-          搜索校园系统、通知或关键词
+        <div style={{ display: "flex", fontSize: 46, fontWeight: 700 }}><OutlinedText name="headline" /></div>
+        <div style={{ display: "flex", fontSize: 24, color: "#757b84" }}>
+          <OutlinedText name="search" color="#757b84" />
         </div>
         <div style={{ display: "flex", gap: 20, marginTop: 18 }}>
-          {["常用入口", "校园通知", "近期截止"].map((label) => (
+          {(["sites", "notices", "deadlines"] as const).map((name) => (
             <div
-              key={label}
+              key={name}
               style={{
                 display: "flex",
                 padding: "20px 36px",
@@ -70,13 +77,13 @@ export default function OpenGraphImage() {
                 fontSize: 25,
               }}
             >
-              {label}
+              <OutlinedText name={name} color="#981f37" />
             </div>
           ))}
         </div>
       </div>
-      <div style={{ fontSize: 20, color: "#757b84" }}>
-        非官方校园信息入口 · 办理事项以官方原文为准
+      <div style={{ display: "flex", fontSize: 20, color: "#757b84" }}>
+        <OutlinedText name="footer" color="#757b84" />
       </div>
     </div>,
     size,

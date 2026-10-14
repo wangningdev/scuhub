@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+
+const origin = process.argv[2] || "http://127.0.0.1:32024";
+const address = new URL(origin);
+assert(["http:", "https:"].includes(address.protocol));
+const request = async (path, options = {}) => fetch(new URL(path, address), {
+  ...options,
+  signal: AbortSignal.timeout(45000),
+});
+const health = await request("/api/health");
+assert.equal(health.status, 200);
+assert.equal((await health.json()).service, "scu24h");
+const posts = await request("/api/posts");
+assert.equal(posts.status, 200);
+const feed = await posts.json();
+assert.equal(feed.source, "supabase");
+assert(Array.isArray(feed.posts) && Array.isArray(feed.sources));
+assert(feed.sources.some(source => source.id === "gs"), "Graduate school source missing");
+assert(feed.sources.some(source => source.id === "tuanwei"), "Youth league source missing");
+console.log(JSON.stringify({ database: feed.source, posts: feed.posts.length, sources: feed.sources.length }));
+let home;
+for (const route of ["/", "/sites", "/news", "/ranking", "/sections"]) {
+  const response = await request(route);
+  assert.equal(response.status, 200, `Page failed: ${route}`);
+  const html = await response.text();
+  assert(html.includes("万事屋"), `Brand missing: ${route}`);
+  assert(html.includes("个人信息小站"), `Site description missing: ${route}`);
+  const title = html.match(/<title>(.*?)<\/title>/)?.[1] ?? "";
+  assert(!/川大24H|官方/.test(title), `Old brand remains: ${route}`);
+  assert(!/"digest":"[0-9]+"/.test(html), `Server rendering error: ${route}`);
+  if (route === "/sections") {
+    assert(html.includes("分板块浏览"), "Sections page heading missing");
+    assert((html.match(/class="section-column"/g) ?? []).length >= 5, "Sections content missing");
+    assert((html.match(/查看更多/g) ?? []).length >= 5, "Sections finished content missing");
+  }
+  if (route === "/") home = html;
+  console.log(`page_ok ${route}`);
+}
+const asset = home.match(/(?:src|href)="(\/_next\/static\/[^"?]+(?:\?[^" ]*)?)"/);
+assert(asset, "Static asset missing");
+assert.equal((await request(asset[1].replaceAll("&amp;", "&"))).status, 200);
+console.log("static_asset_ok");
+const invalidReport = await request("/api/link-reports", {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+});
+assert.equal(invalidReport.status, 400);
+console.log("invalid_feedback_rejected");
+for (const [query, heading] of [["?category=%25", "分板块浏览"], ["?category=教务学习&category=科研竞赛", "分板块浏览"], ["?category=教务学习", "教务学习"]]) {
+  const response = await request(`/sections${query}`);
+  assert.equal(response.status, 200, `Section query failed: ${query}`);
+  const html = await response.text();
+  assert(html.includes("万事屋") && !/"digest":"[0-9]+"/.test(html), `Section query rendering failed: ${query}`);
+  assert(html.includes(`<h1>${heading}</h1>`), `Section query heading failed: ${query}`);
+}
+console.log("section_query_edges_ok");

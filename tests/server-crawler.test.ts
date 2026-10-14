@@ -1,10 +1,13 @@
-import { expect, test } from "vitest";
-import { extractEventCandidatesFromOcr, extractHtmlBody, parseOfficialPublication, parseServerSource, parseVisibleViewCounter, summarizeBody } from "@/lib/server-crawler";
+import { expect, test, vi } from "vitest";
+import { extractEventCandidatesFromOcr, extractHtmlBody, fetchServerSource, parseOfficialPublication, parseServerSource, parseVisibleViewCounter, summarizeBody, enabledSourceIds, serverSourceConfig } from "@/lib/server-crawler";
+import { sources } from "@/data/sources";
 
 const samples = {
   jwc: `<div class="tz-list"><li><a href="info/1069/10790.htm"><div class="date"><p>09/07</p><span>2026</span></div><div class="text"><p>关于2026级本科新生选课和课表查询的通知</p></div></a></li></div>`,
   xgb: `<li class="news-list"><a href="../info/1003/5837.htm" title="关于开展2026-2027学年本科生学费减免工作的通知"><p class="date">07</p><p class="year-month">2026-09</p><p class="title">学费减免</p></a></li>`,
   ygb: `<ul class="list"><li><p>2026-05-15</p><a href="info/1007/3454.htm" title="关于做好毕业生基层就业学费补偿工作的通知">通知</a></li></ul>`,
+  gs: `<div class="notlic fr"><div class="hd"><ul><li><span class="fr gay">2026-10-10</span><a href="info/1092/6459.htm" title="研究生转专业公示（2026-2027学年秋季学期）">[通知公告]研究生转专业公示（2026-2027学年秋季学期）</a></li></ul></div></div>`,
+  tuanwei: `<main class="innerbox"><ul><li class="hvr-underline-from-left"><time>2026年10月13日</time><a href="../info/1004/28674.htm" title="关于认真做好四川大学2026年江安校区西园围合团委委员会成员选聘工作的通知">关于认真做好四川大学2026年江安校区西园围合团委委员会成员选聘工作的通知</a></li></ul></main>`,
 } as const;
 
 test.each([
@@ -37,10 +40,72 @@ test("Vercel parser rejects an unrecognized list", () => {
   expect(() => parseServerSource("jwc", "<html>maintenance</html>")).toThrow("list_structure_unrecognized");
 });
 
+test("graduate-school adapter reads the announcement tab without collecting unrelated homepage links", () => {
+  const title = "研究生转专业公示（2026-2027学年秋季学期）";
+  const item = (url: string, date: string, text: string) => `<li><span class="fr gay">${date}</span><a href="${url}" title="${text}">[通知公告]${text}</a></li>`;
+  const input = `<div class="notlic fr"><div class="hd"><ul>${item("info/1092/6459.htm", "2026-10-10", title)}${item("https://jwc.scu.edu.cn/info/1069/10829.htm", "2026-09-14", "关于英语四六级考试报名的通知")}${item("info/1092/6461.htm", "2026-02-30", "无效日期通知")}</ul><ul style="display:none">${item("info/1023/6460.htm", "2026-10-11", "其他栏目通知")}</ul></div></div>`;
+  const posts = parseServerSource("gs", input);
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({ title, url: "https://gs.scu.edu.cn/info/1092/6459.htm", published_at: "2026-10-09T16:00:00.000Z", published_precision: "date" });
+  expect(parseOfficialPublication("gs", '<meta name="PubDate" content="2026-10-10 09:30">')).toEqual({ publishedAt: "2026-10-10T01:30:00.000Z", precision: "datetime" });
+});
+
+test("youth-league adapter validates Chinese list dates and official detail publication times", () => {
+  const item = (url: string, date: string) => `<li class="hvr-underline-from-left"><time>${date}</time><a href="${url}" title="关于开展校园志愿服务招募工作的通知">关于开展校园志愿服务招募工作的通知</a></li>`;
+  const input = `<main class="innerbox"><ul>${item("../info/1004/28674.htm", "2026年10月13日")}${item("../info/1004/28675.htm", "2026年9月8日")}${item("../info/1004/28676.htm", "2026年2月30日")}${item("https://evil.example/info/1004/28677.htm", "2026年10月13日")}</ul></main>`;
+  const posts = parseServerSource("tuanwei", input);
+  expect(posts).toHaveLength(2);
+  expect(posts[0]).toMatchObject({ url: "https://tuanwei.scu.edu.cn/info/1004/28674.htm", published_at: "2026-10-12T16:00:00.000Z" });
+  expect(posts[1].published_at).toBe("2026-09-07T16:00:00.000Z");
+  expect(parseOfficialPublication("tuanwei", '<meta name="PubDate" content="2026-10-13 20:22">')).toEqual({ publishedAt: "2026-10-13T12:22:00.000Z", precision: "datetime" });
+});
+
+test("new sources are registered with working adapters and reject access-verification pages", () => {
+  expect(enabledSourceIds).toHaveLength(17);
+  expect(sources.filter((source) => source.enabled).map((source) => source.id).sort()).toEqual([...enabledSourceIds].sort());
+  for (const id of ["gs", "tuanwei"] as const) {
+    expect(sources.find((source) => source.id === id)).toMatchObject({ listUrl: serverSourceConfig[id].url, parser: id, enabled: true });
+    expect(() => parseServerSource(id, '<html><body>访问验证<script>challenge()</script></body></html>')).toThrow("list_structure_unrecognized");
+  }
+});
+
 test("competition JSON adapter creates official detail links and keeps exact time", () => {
   const posts = parseServerSource("competition", JSON.stringify({ code: 0, data: { records: [{ competitionId: 471, name: "全国高校商业精英挑战赛创新创业竞赛校赛", publishTime: "2026-07-15 18:12:47" }] } }));
   expect(posts).toHaveLength(1);
   expect(posts[0]).toMatchObject({ url: "https://xkjs.scu.edu.cn/home/competition/detail?competitionId=471", published_precision: "datetime" });
+});
+
+test("library adapter reads only the official service-notice feed", () => {
+  const row = {
+    id: 75246863,
+    title: "新学期，图书馆“焕新”了！空间、资源、智慧服务全面升级",
+    publishTime: "2026-08-29 18:53:49",
+    typeId: "32063411",
+    accessBaseNum: 105,
+    "4": { value: "新学期如约而至，图书馆完成馆舍环境维护和部分空间改造，并持续扩充学术资源，为师生提供更便利的学习与科研服务。" },
+  };
+  const raw = JSON.stringify({ data: { datas: { datas: [row, row, { ...row, id: 1, typeId: "32063416", title: "校园转载" }] } }, _scu24h: { appId: 12172124, engineInstanceId: 12827113 } });
+  const posts = parseServerSource("library-feed", raw);
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({
+    url: "https://lib.scu.edu.cn/engine2/d/75246863/12827113/0/12172124?t=32063411&p=1",
+    published_at: "2026-08-29T10:53:49.000Z",
+    published_precision: "datetime",
+    source_view_count: 105,
+  });
+  expect(posts[0].summary).toContain("馆舍环境维护");
+  expect(() => parseServerSource("library-feed", JSON.stringify({ data: { datas: { datas: [] } }, _scu24h: { appId: 12172124, engineInstanceId: 12827113 } }))).toThrow("no_valid_notices");
+  expect(() => parseServerSource("library-feed", JSON.stringify({ data: { datas: { datas: [row] } }, _scu24h: { appId: "https://evil.example", engineInstanceId: 12827113 } }))).toThrow("list_structure_unrecognized");
+});
+
+test("finance adapter keeps student-facing notices and rejects administrative noise", () => {
+  const item = (href: string, title: string) => `<div class="News"><ol><li><font>2026-09-03</font><a href="${href}" title="${title}">${title}</a></li></ol></div>`;
+  const valid = item("info/1017/4696.htm", "关于四川大学2026学年学生缴费的温馨提示");
+  const posts = parseServerSource("finance", valid + valid + item("https://evil.example/info/1017/4696.htm", "关于学生缴费的通知") + item("info/1017/4688.htm", "关于开展校内会计人员继续教育的通知"));
+  expect(posts).toHaveLength(1);
+  expect(posts[0].url).toBe("https://scufd.scu.edu.cn/info/1017/4696.htm");
+  expect(posts[0].published_at).toBe("");
+  expect(() => parseServerSource("finance", "<div class=\"News\"><ol></ol></div>")).toThrow("list_structure_unrecognized");
 });
 
 test("summary cleaner returns a concise first useful information sentence", () => {
@@ -64,6 +129,7 @@ test("student-value source adapters filter administrative noise", () => {
   const events = parseServerSource("campus-events", `<ul><li><a href="../info/1061/5432.htm"><span>04</span><span>2026.09</span>学术讲座及校园活动文化预告（9月7日-9月20日）</a></li></ul>`);
   expect(events).toHaveLength(1);
   expect(events[0].published_at).toBe("2026-09-03T16:00:00.000Z");
+  expect(parseServerSource("finance", `<div class="News"><ol><li><a href="info/1017/4689.htm">2026年财务处暑期工作安排温馨提示</a></li></ol></div>`)).toHaveLength(1);
 });
 
 test("official detail publication metadata overrides dates mentioned in the content", () => {
@@ -100,4 +166,56 @@ test("reads only view counters visibly exposed by the official detail page", () 
   expect(parseVisibleViewCounter(`<h3><span>浏览次数：</span>23</h3>`).inline).toBe(23);
   expect(parseVisibleViewCounter(`<div>访问量：[<script>_showDynClicks("wbnews", 1447955078, 3454)</script>]</div>`)).toMatchObject({ owner: "1447955078", clickId: "3454" });
   expect(parseVisibleViewCounter(`<script>const hidden = 99999</script><p>正文</p>`).inline).toBeUndefined();
+});
+
+test.each([
+  ["career", 401],
+  ["career", 403],
+  ["career", 404],
+  ["career", 483],
+  ["competition", 483],
+] as const)("%s stops repeating a rejected HTTP %i request", async (sourceId, status) => {
+  const request = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("Access restricted", { status }));
+  try {
+    await expect(fetchServerSource(sourceId)).rejects.toThrow(`source_http_${status}`);
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally {
+    request.mockRestore();
+  }
+});
+
+test.each([408, 429, 503])("source collection recovers after a transient HTTP %i response", async (status) => {
+  const content = "<html><body>Official notices</body></html>";
+  const request = vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(new Response("Temporarily unavailable", { status }))
+    .mockResolvedValueOnce(new Response(content, { headers: { "Content-Type": "text/html" } }));
+  try {
+    await expect(fetchServerSource("career")).resolves.toBe(content);
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    request.mockRestore();
+  }
+});
+
+test.each([408, 429, 503])("source collection retains three attempts for persistent HTTP %i failures", async (status) => {
+  const request = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("Temporarily unavailable", { status }));
+  try {
+    await expect(fetchServerSource("career")).rejects.toThrow(`source_http_${status}`);
+    expect(request).toHaveBeenCalledTimes(3);
+  } finally {
+    request.mockRestore();
+  }
+});
+
+test.each([
+  [new DOMException("Timed out", "TimeoutError"), "source_timeout"],
+  [new TypeError("Network unavailable"), "source_unavailable"],
+] as const)("source collection retains three attempts for %s", async (error, code) => {
+  const request = vi.spyOn(globalThis, "fetch").mockRejectedValue(error);
+  try {
+    await expect(fetchServerSource("career")).rejects.toThrow(code);
+    expect(request).toHaveBeenCalledTimes(3);
+  } finally {
+    request.mockRestore();
+  }
 });

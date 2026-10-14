@@ -1,0 +1,30 @@
+# Managed by SCU24H Aliyun deployment files.
+[Unit]
+Description=SCU24H Next.js application
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=scu24h
+Group=scu24h
+WorkingDirectory=/opt/scu24h/current
+Environment=NODE_ENV=production
+Environment=HOSTNAME=127.0.0.1
+Environment=PORT=32024
+EnvironmentFile=/etc/scu24h/scu24h.env
+ExecStart=/opt/scu24h/runtime/current/bin/node --max-old-space-size=256 server.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths=/opt/scu24h/releases /var/lib/scu24h
+MemoryHigh=320M
+MemoryMax=448M
+
+[Install]
+WantedBy=multi-user.target

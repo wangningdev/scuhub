@@ -1,0 +1,24 @@
+# Managed by SCU24H Aliyun deployment files.
+[Unit]
+Description=SCU24H public notice crawler
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=scu24h
+Group=scu24h
+WorkingDirectory=/opt/scu24h/current
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/scu24h/scu24h.env
+ExecStart=/opt/scu24h/runtime/current/bin/node --max-old-space-size=256 crawler.cjs
+TimeoutStartSec=8min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/scu24h
+Nice=10
+MemoryHigh=320M
+MemoryMax=448M

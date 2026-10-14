@@ -9,7 +9,7 @@ import type { Audience, Campus, Category } from "@/types";
 
 interface SourceAdapter {
   url: string;
-  kind: "strict-html" | "generic-html" | "competition-json" | "detail-html";
+  kind: "strict-html" | "generic-html" | "competition-json" | "detail-html" | "library-json";
   row?: string;
   title?: string;
   date?: string;
@@ -23,6 +23,8 @@ export const serverSourceConfig = {
   jwc: { url: "https://jwc.scu.edu.cn/tzgg.htm", kind: "strict-html", row: ".tz-list li", title: ".text p", date: ".date p", year: ".date span", defaultCategory: "教务学习", defaultAudience: ["undergraduate"] },
   xgb: { url: "https://xgb.scu.edu.cn/index/tzgg.htm", kind: "strict-html", row: "li.news-list", title: "p.title", date: "p.date", year: "p.year-month", defaultCategory: "校园办事", defaultAudience: ["undergraduate", "graduate"] },
   ygb: { url: "https://ygb.scu.edu.cn/tzgg.htm", kind: "strict-html", row: "ul.list li", title: "a", date: "p", year: "p.year-unused", defaultCategory: "校园办事", defaultAudience: ["graduate"] },
+  gs: { url: "https://gs.scu.edu.cn/", kind: "strict-html", row: ".notlic.fr > .hd > ul:first-child > li", title: "a", date: "span.fr.gay", year: "span.year-unused", defaultCategory: "教务学习", defaultAudience: ["graduate"] },
+  tuanwei: { url: "https://tuanwei.scu.edu.cn/index/gg.htm", kind: "strict-html", row: "main.innerbox > ul > li.hvr-underline-from-left", title: "a", date: "time", year: "span.year-unused", defaultCategory: "生活服务", defaultAudience: ["undergraduate", "graduate"] },
   career: { url: "https://jy.scu.edu.cn/index/index/newslist.html?data=MQ", kind: "generic-html", defaultCategory: "就业实习", defaultAudience: ["undergraduate", "graduate"] },
   kyy: { url: "https://kyy.scu.edu.cn/index/kyxm_tzgg.htm", kind: "generic-html", defaultCategory: "科研竞赛", defaultAudience: ["graduate"] },
   competition: { url: "https://xkjs.scu.edu.cn/prod-api/home/notice/list?pageNum=1&pageSize=30", kind: "competition-json", defaultCategory: "科研竞赛", defaultAudience: ["undergraduate", "graduate"] },
@@ -33,6 +35,8 @@ export const serverSourceConfig = {
   security: { url: "https://bwc.scu.edu.cn/tzgg.htm", kind: "detail-html", row: "li a[href]", defaultCategory: "生活服务", defaultAudience: ["undergraduate", "graduate"] },
   archives: { url: "https://archives.scu.edu.cn/zxxx.htm", kind: "detail-html", row: ".list_con li a[href]", defaultCategory: "校园办事", defaultAudience: ["undergraduate", "graduate"] },
   "mental-health": { url: "https://xljkjyzx.scu.edu.cn/homePageList.jsp?urltype=tree.TreeTempUrl&wbtreeid=1102", kind: "detail-html", row: ".article_list a[href]", defaultCategory: "生活服务", defaultAudience: ["undergraduate", "graduate"] },
+  "library-feed": { url: "https://lib.scu.edu.cn/engine2/general/more?appId=12172124&websiteId=949080&wfwfid=23112&pageId=2299562&typeId=32063411&currentBranch=0", kind: "library-json", defaultCategory: "教务学习", defaultAudience: ["undergraduate", "graduate"] },
+  finance: { url: "https://scufd.scu.edu.cn/xwgg.htm", kind: "detail-html", row: ".News ol li a[href]", defaultCategory: "校园办事", defaultAudience: ["undergraduate", "graduate"] },
 } satisfies Record<string, SourceAdapter>;
 
 export const enabledSourceIds = Object.keys(serverSourceConfig) as ServerSourceId[];
@@ -95,7 +99,11 @@ function normalizeSameHostUrl(href: string, base: string, strictInfo = false) {
 }
 
 function parseListDate(id: ServerSourceId, date: string, year: string) {
-  const text = id === "jwc" ? `${year.trim()}-${date.trim().replace("/", "-")}` : id === "xgb" ? `${year.trim()}-${date.trim()}` : date.trim();
+  let text = id === "jwc" ? `${year.trim()}-${date.trim().replace("/", "-")}` : id === "xgb" ? `${year.trim()}-${date.trim()}` : date.trim();
+  if (id === "tuanwei") {
+    const chineseDate = text.match(/^(20\d{2})年(\d{1,2})月(\d{1,2})日$/);
+    if (chineseDate) text = `${chineseDate[1]}-${chineseDate[2].padStart(2, "0")}-${chineseDate[3].padStart(2, "0")}`;
+  }
   if (!/^20\d{2}-\d{2}-\d{2}$/.test(text)) return null;
   const value = new Date(`${text}T00:00:00+08:00`);
   if (!Number.isFinite(value.getTime()) || new Date(value.getTime() + 28_800_000).toISOString().slice(0, 10) !== text) return null;
@@ -136,6 +144,14 @@ function parseGenericHtml(id: ServerSourceId, html: string): ServerNotice[] {
 }
 
 type CompetitionRow = { competitionId?: unknown; name?: unknown; publishTime?: unknown };
+type LibraryRow = {
+  id?: unknown;
+  title?: unknown;
+  publishTime?: unknown;
+  typeId?: unknown;
+  accessBaseNum?: unknown;
+  "4"?: { value?: unknown };
+};
 
 function parseCompetitionJson(raw: string): ServerNotice[] {
   let value: unknown;
@@ -155,9 +171,44 @@ function parseCompetitionJson(raw: string): ServerNotice[] {
   return [...result.values()].sort((a, b) => b.published_at.localeCompare(a.published_at));
 }
 
+function parseLibraryJson(raw: string): ServerNotice[] {
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { throw new Error("invalid_json"); }
+  const payload = value as {
+    data?: { datas?: { datas?: LibraryRow[] } };
+    _scu24h?: { appId?: unknown; engineInstanceId?: unknown };
+  };
+  const rows = payload.data?.datas?.datas;
+  const appId = Number(payload._scu24h?.appId);
+  const engineInstanceId = Number(payload._scu24h?.engineInstanceId);
+  if (!Array.isArray(rows) || !Number.isSafeInteger(appId) || !Number.isSafeInteger(engineInstanceId)) throw new Error("list_structure_unrecognized");
+  const result = new Map<string, ServerNotice>();
+  rows.slice(0, 30).forEach((row) => {
+    const id = Number(row.id);
+    const title = typeof row.title === "string" ? row.title.replace(/\s+/g, " ").trim() : "";
+    const publication = typeof row.publishTime === "string" ? parseShanghaiPublication(row.publishTime) : undefined;
+    if (String(row.typeId) !== "32063411" || !Number.isSafeInteger(id) || id <= 0 || title.length < 2 || title.length > 500 || !publication) return;
+    const url = `https://lib.scu.edu.cn/engine2/d/${id}/${engineInstanceId}/0/${appId}?t=32063411&p=1`;
+    const description = typeof row["4"]?.value === "string" ? load(`<div>${row["4"].value}</div>`).text() : "";
+    const viewCount = Number(row.accessBaseNum);
+    result.set(url, {
+      title,
+      url,
+      published_at: publication.publishedAt,
+      published_precision: publication.precision,
+      fingerprint: createHash("sha256").update(url).digest("hex"),
+      summary: summarizeBody(description),
+      ...(Number.isSafeInteger(viewCount) && viewCount >= 0 ? { source_view_count: viewCount } : {}),
+    });
+  });
+  if (!result.size) throw new Error("no_valid_notices");
+  return [...result.values()].sort((a, b) => b.published_at.localeCompare(a.published_at));
+}
+
 export function parseServerSource(id: ServerSourceId, content: string): ServerNotice[] {
   const config = serverSourceConfig[id];
   if (config.kind === "detail-html") return parseDetailList(id, content);
+  if (config.kind === "library-json") return parseLibraryJson(content);
   if (config.kind === "competition-json") return parseCompetitionJson(content);
   if (config.kind === "generic-html") return parseGenericHtml(id, content);
   return parseStrictHtml(id, content);
@@ -173,6 +224,7 @@ export function parseDetailList(id: ServerSourceId, html: string): ServerNotice[
     security: /进校|车辆.*办证|户籍|户口|交通管制|安全提醒|防诈骗/,
     archives: /档案.*(?:寄出|转递|接待|利用|查询)|毕业证.*翻译|学历证明/,
     "mental-health": /心理咨询|咨询服务|预约|招募|讲座/,
+    finance: /(?:学生|学费|学杂费).*(?:缴费|收费|退费|票据)|(?:缴费|收费|退费|票据).*(?:学生|学费|学杂费)|(?:财务处|财务系统|财务.*门户).*(?:寒假|暑期|放假|关闭|停服|维护|访问|工作安排)/,
   };
   const notices = new Map<string, ServerNotice>();
   $(config.row).each((_, element) => {
@@ -280,6 +332,34 @@ async function fetchWithPolicy(url: string, expectedOrigin: string, expectedKind
     return content;
   }
   throw new Error("too_many_redirects");
+}
+
+async function fetchLibraryJson(listHtml: string) {
+  const appId = Number(listHtml.match(/\bvar appId\s*=\s*(\d+)\s*;/)?.[1]);
+  const engineInstanceId = Number(listHtml.match(/\bvar engineInstanceId\s*=\s*(\d+)\s*;/)?.[1]);
+  const sign = listHtml.match(/\bvar sign\s*=\s*["']([a-f0-9]{32})["']\s*;/i)?.[1];
+  if (appId !== 12172124 || !Number.isSafeInteger(engineInstanceId) || !sign) throw new Error("list_structure_unrecognized");
+  const response = await fetch(`https://lib.scu.edu.cn/engine2/general/${appId}/type/more-datas`, {
+    method: "POST",
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(12_000),
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+      "User-Agent": "SCU24H-Public-Notice-Aggregator/2.0",
+    },
+    body: new URLSearchParams({
+      engineInstanceId: String(engineInstanceId), sign, pageNum: "1", pageSize: "30", typeId: "32063411",
+      topTypeId: "", sw: "", relId: "", startDate: "", endDate: "", typeDataSort: "-4", needViewNum: "false", letter: "",
+    }),
+  });
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!response.ok || !contentType.includes("json")) { await response.body?.cancel(); throw new Error(`source_http_${response.status}`); }
+  const raw = await response.text();
+  if (raw.length > 1_500_000) throw new Error("source_too_large");
+  let payload: Record<string, unknown>;
+  try { payload = JSON.parse(raw) as Record<string, unknown>; } catch { throw new Error("invalid_json"); }
+  return JSON.stringify({ ...payload, _scu24h: { appId, engineInstanceId } });
 }
 
 export async function fetchOfficialPublication(id: ServerSourceId, detailUrl: string) {
@@ -400,8 +480,16 @@ export async function fetchServerSource(id: ServerSourceId) {
   const origin = new URL(config.url).origin;
   let lastCode = "source_unavailable";
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    try { return await fetchWithPolicy(config.url, origin, config.kind === "competition-json" ? "json" : "html"); }
-    catch (error) { lastCode = error instanceof DOMException && error.name === "TimeoutError" ? "source_timeout" : error instanceof Error && /^[a-z_]+(?:\d+)?$/.test(error.message) ? error.message : "source_unavailable"; }
+    try {
+      const content = await fetchWithPolicy(config.url, origin, config.kind === "competition-json" ? "json" : "html");
+      return config.kind === "library-json" ? await fetchLibraryJson(content) : content;
+    }
+    catch (error) {
+      lastCode = error instanceof DOMException && error.name === "TimeoutError" ? "source_timeout" : error instanceof Error && /^[a-z_]+(?:\d+)?$/.test(error.message) ? error.message : "source_unavailable";
+      // An access restriction cannot be resolved by immediately repeating the
+      // same request. Timeout and rate-limit responses remain retryable.
+      if (/^source_http_4\d{2}$/.test(lastCode) && lastCode !== "source_http_408" && lastCode !== "source_http_429") break;
+    }
   }
   throw new Error(lastCode);
 }
@@ -428,7 +516,7 @@ async function enrichNotice(id: ServerSourceId, notice: ServerNotice, recognizeE
       const detailHtml = await fetchWithPolicy(notice.url, new URL(notice.url).origin, "html");
       const officialPublication = parseOfficialPublication(id, detailHtml);
       if (officialPublication) effectiveNotice = { ...notice, published_at: officialPublication.publishedAt, published_precision: officialPublication.precision };
-      else if (!(id === "kyy" && new URL(notice.url).pathname === "/kypt-xq.jsp")) throw new Error("publication_unavailable");
+      else if (!(id === "library-feed" || (id === "kyy" && new URL(notice.url).pathname === "/kypt-xq.jsp"))) throw new Error("publication_unavailable");
       body = extractHtmlBody(detailHtml);
       const normalizedTitle = notice.title.replace(/[\s\u00a0]+/g, " ").trim();
       if (body.startsWith(normalizedTitle)) body = body.slice(normalizedTitle.length).trim();
@@ -442,7 +530,7 @@ async function enrichNotice(id: ServerSourceId, notice: ServerNotice, recognizeE
     const campus = inferCampus(`${effectiveNotice.title} ${body.slice(0, 1500)}`) as Campus[];
     const bodySummary = summarizeBody(body);
     const eventRange = id === "campus-events" ? effectiveNotice.title.match(/（([^）]+)）/)?.[1] : undefined;
-    const summary = bodySummary ?? (eventRange ? `本期汇总${eventRange}校内学术讲座与校园文化活动，具体场次、时间和地点请查看官网海报。` : undefined);
+    const summary = bodySummary ?? effectiveNotice.summary ?? (eventRange ? `本期汇总${eventRange}校内学术讲座与校园文化活动，具体场次、时间和地点请查看官网海报。` : undefined);
     const titleTopics = inferTopics(effectiveNotice.title);
     const topics = titleTopics;
     return {
@@ -454,7 +542,7 @@ async function enrichNotice(id: ServerSourceId, notice: ServerNotice, recognizeE
   } catch (error) {
     // A transient detail-page failure must never replace an already stored
     // minute-level publication time with the less precise list-page date.
-    if (id !== "competition" && effectiveNotice === notice && !(id === "kyy" && new URL(notice.url).pathname === "/kypt-xq.jsp")) throw error;
+    if (id !== "competition" && effectiveNotice === notice && !(id === "library-feed" || (id === "kyy" && new URL(notice.url).pathname === "/kypt-xq.jsp"))) throw error;
     const config = serverSourceConfig[id];
     return { notice: { ...effectiveNotice, category: config.defaultCategory, audience: config.defaultAudience, campus: ["all"] as Campus[], topics: inferTopics(effectiveNotice.title), content_kind: "notice" as const }, eventCandidates: [] };
   }
@@ -478,6 +566,8 @@ async function rpc(url: string, key: string, name: string, args: Record<string, 
   if (!response.ok) throw new Error(`database_${response.status}`);
   return response.json();
 }
+
+export { rpc as callCrawlerRpc };
 
 export async function crawlServerSource(id: ServerSourceId) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

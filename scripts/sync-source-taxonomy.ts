@@ -8,7 +8,7 @@ async function main() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("server_configuration_missing");
   const db = createClient(url, key, { auth: { persistSession: false } });
-  const additions = sources.filter(source => ["press", "security", "archives", "mental-health"].includes(source.id));
+  const additions = sources.filter(source => source.enabled);
   const { error } = await db.from("sources").upsert(additions.map(source => ({
     id: source.id, name: source.name, list_url: source.listUrl, parser: source.parser,
     default_category: source.defaultCategory, default_audience: source.defaultAudience, enabled: true,

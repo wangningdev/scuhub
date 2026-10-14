@@ -6,10 +6,17 @@ import {
   daysUntil,
   upcomingPosts,
   exactSiteMatches,
+  formatDate,
 } from "@/lib/frontend";
 import { posts } from "@/data/posts";
 import { sites } from "@/data/sites";
 describe("frontend state and filtering", () => {
+  it("keeps empty and invalid dates safe while preserving Shanghai date formatting", () => {
+    expect(formatDate("")).toBe("时间待更新");
+    expect(formatDate("invalid", true)).toBe("时间待更新");
+    expect(formatDate(Number.NaN)).toBe("时间待更新");
+    expect(formatDate("2026-09-07T16:00:00.000Z")).toBe("09/08");
+  });
   it("retains existing favorites and sanitizes damaged preferences", () => {
     expect(parsePreferences("{broken").favoriteSiteIds).toEqual([]);
     expect(

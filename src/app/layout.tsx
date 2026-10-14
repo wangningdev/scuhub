@@ -6,11 +6,11 @@ import { siteOrigin } from '@/lib/site-origin';
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin()),
-  title: { default: "川大24H｜校园官方信息工作台", template: "%s｜川大24H" },
-  description: "面向本科生和研究生的四川大学公开通知时间线、分板块浏览、热门排行与校园网站导航。",
-  applicationName: "川大24H",
-  openGraph: { title: "川大24H｜校园官方信息工作台", description: "校园公开通知、近期截止和常用网站，一处快速找到。", type: "website", locale: "zh_CN" },
-  twitter: { card: "summary_large_image", title: "川大24H｜校园官方信息工作台", description: "校园公开通知、近期截止和常用网站，一处快速找到。" },
+  title: { default: "万事屋｜个人信息小站", template: "%s｜万事屋" },
+  description: "面向四川大学学生的个人信息小站，整理校园公开通知、近期截止、热门排行与常用网站。",
+  applicationName: "万事屋",
+  openGraph: { title: "万事屋｜个人信息小站", description: "个人整理的校园公开通知、近期截止和常用网站，一处快速找到。", type: "website", locale: "zh_CN" },
+  twitter: { card: "summary_large_image", title: "万事屋｜个人信息小站", description: "个人整理的校园公开通知、近期截止和常用网站，一处快速找到。" },
 };
 
 export const viewport: Viewport = { themeColor: "#8f1534", colorScheme: "light" };

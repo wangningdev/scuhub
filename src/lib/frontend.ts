@@ -11,6 +11,7 @@ import {
 
 export interface Preferences {
   favoriteSiteIds: string[];
+  favoritePostIds?: string[];
   audience: Audience;
   campus: Campus;
   followedCategories: Category[];
@@ -19,6 +20,7 @@ export interface Preferences {
 }
 export const defaultPreferences: Preferences = {
   favoriteSiteIds: [],
+  favoritePostIds: [],
   audience: "all",
   campus: "all",
   followedCategories: [],
@@ -38,6 +40,7 @@ export function parsePreferences(raw: string | null): Preferences {
     const audience = audiences.includes(v.audience) ? v.audience : "all";
     return {
       favoriteSiteIds: strings(v.favoriteSiteIds),
+      favoritePostIds: strings(v.favoritePostIds),
       audience,
       campus: campuses.includes(v.campus) ? v.campus : "all",
       followedCategories: strings(v.followedCategories).filter(
@@ -125,6 +128,8 @@ export function upcomingPosts(posts: Post[], now: number) {
     .sort((a, b) => Date.parse(a.deadlineAt!) - Date.parse(b.deadlineAt!));
 }
 export function formatDate(value: string | number, detailed = false) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "时间待更新";
   return new Intl.DateTimeFormat("zh-CN", {
     timeZone: "Asia/Shanghai",
     month: "2-digit",
@@ -137,7 +142,7 @@ export function formatDate(value: string | number, detailed = false) {
           hour12: false,
         } as const)
       : {}),
-  }).format(new Date(value));
+  }).format(date);
 }
 export function daysUntil(value: string, now: number) {
   return (

@@ -16,10 +16,13 @@ export function usePublicFeed(initial: InitialFeed): PublicFeed {
   useEffect(() => {
     let active = true;
     let pending = false;
-    const controller = new AbortController();
+    let inFlight: AbortController | null = null;
     async function refresh() {
       if (document.visibilityState === "hidden" || pending) return;
       pending = true;
+      const controller = new AbortController();
+      inFlight = controller;
+      const timeout = setTimeout(() => controller.abort(), 15000);
       try {
         const response = await fetch("/api/posts", { signal: controller.signal });
         if (!response.ok) throw new Error("unavailable");
@@ -28,7 +31,11 @@ export function usePublicFeed(initial: InitialFeed): PublicFeed {
         if (active) setFeed(next);
       } catch {
         if (active) setFeed(previous => ({ ...previous, source: "unavailable" }));
-      } finally { pending = false; }
+      } finally {
+        clearTimeout(timeout);
+        inFlight = null;
+        pending = false;
+      }
     }
     void refresh();
     const timer = setInterval(refresh, 60000);
@@ -36,7 +43,7 @@ export function usePublicFeed(initial: InitialFeed): PublicFeed {
     window.addEventListener("focus", refresh);
     return () => {
       active = false;
-      controller.abort();
+      inFlight?.abort();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("focus", refresh);
