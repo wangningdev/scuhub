@@ -49,7 +49,7 @@ type TimeRange = "7" | "30" | "90" | "all";
 type ContentFilter = "all" | "notice" | "event";
 
 const navigation = [
-  { href: "/", view: "timeline", label: "时间线", icon: LayoutList },
+  { href: "/timeline", view: "timeline", label: "时间线", icon: LayoutList },
   { href: "/sections", view: "sections", label: "分板块", icon: FolderKanban },
   { href: "/ranking", view: "ranking", label: "热门排行", icon: Trophy },
   { href: "/sites", view: "sites", label: "校园网站", icon: University },
