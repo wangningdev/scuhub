@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
   waitFor,
 } from "@testing-library/react";
 import { PreferencesProvider, usePreferences } from "@/components/preferences";
@@ -129,14 +130,14 @@ test("successful feedback displays receipt", async () => {
   await screen.findByText("反馈已收到");
 });
 
-test("first visit requires an identity and exposes all four navigation modes", async () => {
+test("first visit requires an identity and exposes all five navigation modes", async () => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
   render(<PreferencesProvider><CampusWorkspace view="timeline" allSites={sites} initialFeed={{ posts, sources: [], lastUpdatedAt: "2026-09-08T08:00:00+08:00", source: "cache", rankingAvailable: false, nowIso: "2026-09-08T10:00:00+08:00" }} /></PreferencesProvider>);
   expect(await screen.findByRole("dialog", { name: "先选择你的身份" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /我是本科生/ }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "先选择你的身份" })).toBeNull());
   expect(JSON.parse(localStorage.getItem(key)!).onboardingComplete).toBe(true);
-  for (const label of ["时间线", "分板块", "热门排行", "校园网站"]) expect(screen.getAllByRole("link", { name: label })).toHaveLength(2);
+  for (const label of ["时间线", "分板块", "热门排行", "校园网站", "我的收藏"]) expect(screen.getAllByRole("link", { name: label })).toHaveLength(2);
   for (const link of screen.getAllByRole("link", { name: "时间线" })) expect(link.getAttribute("href")).toBe("/timeline");
 });
 
@@ -217,4 +218,51 @@ test("workspace navigation reuses the feed and follows history and category link
   fireEvent(window, new PopStateEvent("popstate"));
   expect(screen.getByRole("heading", { name: "校园通知时间线" })).toBeTruthy();
   expect(fetchMock.mock.calls.length).toBe(initialRequests);
+});
+
+test("favorites collect notices and sites, persist across reloads and ignore browsing filters", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", campus: "wangjiang", onboardingComplete: true }));
+  const savedPost = { ...posts[0], id: "saved-post", title: "江安校区收藏测试通知", audience: ["all"] as typeof posts[0]["audience"], campus: ["jiangan"] as typeof posts[0]["campus"], publishedAt: "2026-09-08T08:00:00+08:00" };
+  const initialFeed = { posts: [savedPost], sources: [], lastUpdatedAt: savedPost.updatedAt, source: "cache" as const, rankingAvailable: false, nowIso: "2026-09-08T12:00:00+08:00" };
+  const first = render(<PreferencesProvider><CampusWorkspace view="timeline" allSites={sites} initialFeed={initialFeed} /></PreferencesProvider>);
+  const save = await screen.findByRole("button", { name: `收藏通知：${savedPost.title}` });
+  expect(screen.queryByRole("combobox", { name: /校区/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "有截止日期" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "只看收藏通知" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "近期截止" })).toBeNull();
+  fireEvent.click(save);
+  fireEvent.click(screen.getAllByRole("link", { name: "校园网站" })[0]);
+  fireEvent.click(screen.getByRole("button", { name: "收藏教务处" }));
+  await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).favoritePostIds).toContain(savedPost.id));
+  fireEvent.click(screen.getAllByRole("link", { name: "我的收藏" })[0]);
+  expect(window.location.pathname).toBe("/favorites");
+  expect(screen.getByRole("link", { name: savedPost.title })).toBeTruthy();
+  fireEvent.click(screen.getByRole("tab", { name: /校园网站/ }));
+  expect(screen.getByRole("button", { name: "取消收藏教务处" })).toBeTruthy();
+  first.unmount();
+  render(<PreferencesProvider><CampusWorkspace view="favorites" allSites={sites} initialFeed={{ ...initialFeed, nowIso: "2026-10-14T12:00:00+08:00" }} /></PreferencesProvider>);
+  await screen.findByRole("button", { name: `取消收藏：${savedPost.title}` });
+  expect(screen.getByRole("link", { name: savedPost.title })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: `取消收藏：${savedPost.title}` }));
+  expect(screen.getByText("暂无收藏的通知")).toBeTruthy();
+});
+
+test("only confirmed valid deadlines appear beside notice titles", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", onboardingComplete: true }));
+  const base = { ...posts[0], audience: ["all"] as typeof posts[0]["audience"], publishedAt: "2026-09-08T08:00:00+08:00" };
+  const items = [
+    { ...base, id: "confirmed", title: "已确认截止的通知", deadlineStatus: "confirmed" as const, deadlineAt: "2026-09-11T23:59:00+08:00" },
+    { ...base, id: "pending", title: "尚待确认的通知", deadlineStatus: "pending" as const, deadlineAt: "2026-09-11T23:59:00+08:00" },
+    { ...base, id: "missing", title: "未注明截止的通知", deadlineStatus: null, deadlineAt: undefined },
+    { ...base, id: "invalid", title: "截止日期无效的通知", deadlineStatus: "confirmed" as const, deadlineAt: "invalid" },
+  ];
+  render(<PreferencesProvider><CampusWorkspace view="timeline" allSites={sites} initialFeed={{ posts: items, sources: [], lastUpdatedAt: base.updatedAt, source: "cache", rankingAvailable: false, nowIso: "2026-09-08T12:00:00+08:00" }} /></PreferencesProvider>);
+  const confirmedTitle = await screen.findByRole("link", { name: /已确认截止的通知/ });
+  expect(within(confirmedTitle).getByText("还剩 3 天")).toBeTruthy();
+  for (const title of ["尚待确认的通知", "未注明截止的通知", "截止日期无效的通知"]) {
+    expect(screen.getByRole("link", { name: title }).querySelector(".post-deadline")).toBeNull();
+  }
+  expect(screen.getAllByText("还剩 3 天")).toHaveLength(1);
 });

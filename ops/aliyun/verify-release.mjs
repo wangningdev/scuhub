@@ -19,7 +19,7 @@ assert(feed.sources.some(source => source.id === "gs"), "Graduate school source 
 assert(feed.sources.some(source => source.id === "tuanwei"), "Youth league source missing");
 console.log(JSON.stringify({ database: feed.source, posts: feed.posts.length, sources: feed.sources.length }));
 let home;
-for (const route of ["/", "/sites", "/news", "/ranking", "/sections"]) {
+for (const route of ["/", "/timeline", "/sites", "/news", "/ranking", "/sections", "/favorites"]) {
   const response = await request(route);
   assert.equal(response.status, 200, `Page failed: ${route}`);
   const html = await response.text();
@@ -32,6 +32,10 @@ for (const route of ["/", "/sites", "/news", "/ranking", "/sections"]) {
     assert(html.includes("分板块浏览"), "Sections page heading missing");
     assert((html.match(/class="section-column"/g) ?? []).length >= 5, "Sections content missing");
     assert((html.match(/查看更多/g) ?? []).length >= 5, "Sections finished content missing");
+  }
+  if (route === "/favorites") {
+    assert(html.includes("<h1>我的收藏</h1>"), "Favorites page heading missing");
+    assert(html.includes('role="tablist"'), "Favorites tabs missing");
   }
   if (route === "/") home = html;
   console.log(`page_ok ${route}`);

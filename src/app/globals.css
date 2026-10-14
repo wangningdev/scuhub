@@ -304,27 +304,6 @@ dialog::backdrop {
   color: var(--brand);
   font-weight: 700;
 }
-.sidebar-settings {
-  margin-top: 18px;
-  border-top: 1px solid #efedef;
-  padding-top: 17px;
-}
-.sidebar-settings label {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 8px;
-  color: #7d7b82;
-  font-size: 12px;
-}
-.sidebar-settings select {
-  min-width: 0;
-  flex: 1;
-  border: 0;
-  background: transparent;
-  color: #4e4b52;
-  text-align: right;
-}
 .restricted-sources {
   margin-top: auto;
   border-top: 1px solid #efedef;
@@ -736,6 +715,52 @@ dialog::backdrop {
   color: #9a6a2e;
   font-weight: 650;
 }
+.post-deadline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 9px;
+  border-radius: 999px;
+  background: #fff3df;
+  padding: 3px 9px;
+  color: #865617;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.timeline-copy h3 .post-deadline svg {
+  margin: 0;
+  color: inherit;
+}
+.favorites-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+.favorites-tabs button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 0 16px;
+  color: #69656c;
+}
+.favorites-tabs button[aria-selected="true"] {
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 700;
+}
+.favorites-tabs button span {
+  border-radius: 999px;
+  background: #ffffffb3;
+  padding: 0 7px;
+  font-size: 12px;
+}
 .workspace-rail {
   display: grid;
   gap: 16px;
@@ -932,12 +957,15 @@ dialog::backdrop {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.section-column > a span {
+.section-column > a > span:not(.post-deadline) {
   display: flex;
   justify-content: space-between;
   margin-top: 7px;
   color: #9b979c;
   font-size: 11px;
+}
+.section-column > a > .post-deadline {
+  margin: 7px 0 0;
 }
 .section-empty {
   padding: 40px 15px;
@@ -1315,7 +1343,7 @@ dialog::backdrop {
     z-index: 50;
     display: grid;
     height: calc(66px + env(safe-area-inset-bottom));
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     border-top: 1px solid #dfdcde;
     background: #fffffff7;
     padding-bottom: env(safe-area-inset-bottom);
@@ -1345,7 +1373,7 @@ dialog::backdrop {
   .timeline-day-items::before { left: 22px; }
   .timeline-item { gap: 13px; padding: 17px 15px 17px 0; }
   .timeline-copy h3 { font-size: 14px; line-height: 1.65; }
-  .timeline-copy h3 svg { display: none; }
+  .timeline-copy h3 > svg { display: none; }
   .timeline-summary { font-size: 11px; -webkit-line-clamp: 2; }
   .timeline-meta { gap: 6px 9px; }
   .workspace-rail { grid-template-columns: 1fr; }

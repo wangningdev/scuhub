@@ -70,12 +70,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
           {
             name: "set_campus_information_preferences",
             title: "设置万事屋偏好",
-            description: "设置当前设备的人群、校区和关注分类",
+            description: "设置当前设备的人群和关注分类",
             inputSchema: {
               type: "object",
               properties: {
                 audience: { enum: ["all", "undergraduate", "graduate"] },
-                campus: { enum: ["all", "wangjiang", "jiangan", "huaxi"] },
                 followedCategories: {
                   type: "array",
                   items: {
@@ -100,7 +99,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
               if (
                 Object.keys(v).some(
                   (k) =>
-                    !["audience", "campus", "followedCategories"].includes(k),
+                    !["audience", "followedCategories"].includes(k),
                 ) ||
                 Object.entries(v).some(
                   ([k, val]) =>
