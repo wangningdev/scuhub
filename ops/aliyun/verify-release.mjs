@@ -82,6 +82,9 @@ for (const path of ["/admin", "/admin/feedback"]) {
   const html = await response.text();
   assert(html.includes("万事屋") && !/"digest":"[0-9]+"/.test(html), `Admin page failed: ${path}`);
   assert(!html.includes("SUPABASE_SERVICE_ROLE_KEY"), "Private configuration in HTML");
+  if (process.argv[3] || process.env.NEXT_PUBLIC_SITE_URL) {
+    assert(html.includes(`href="${publicOrigin}/featured"`), "Admin return link must use the public website origin");
+  }
 }
 for (const path of ["/api/feedback", "/api/visits"]) {
   assert.equal((await request(path, { method: "POST", headers: { "content-type": "application/json", origin: publicOrigin }, body: "{}" })).status, 400);

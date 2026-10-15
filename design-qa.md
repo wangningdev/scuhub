@@ -65,4 +65,6 @@ final result: passed
 
 已真实提交一条明确标记的验收反馈，后台可读取并将其归档，内部备注保存成功；测试记录保留便于核对。后台展示真实 PV/UV、趋势、页面排行和待处理数，统计从启用后开始。退出后返回登录页，私有数据清空。浏览器未记录 warn/error。
 
+正式后台通过 SSH 通道实测登录成功，返回网站与查看反馈入口的链接指向公网地址；后台内的导航仍停留在加密通道，公共页面提交来源保持一致。
+
 验收截图位于本机 `artifacts/deployment/`：`feedback-desktop.jpg`、`feedback-mobile.jpg`、`feedback-submitted.jpg`、`admin-overview.jpg`、`admin-feedback.jpg`、`admin-feedback-mobile.jpg`。后台与数据库管理截图仅本机留档，不上传 GitHub。后台生产访问通过 SSH 加密通道，公网 HTTP 管理路由关闭；生产发布验收见部署记录。

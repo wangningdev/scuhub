@@ -44,7 +44,7 @@ backup_managed() {
   local target=$1 name
   name=$(basename -- "${target}")
   if [[ -e ${target} || -L ${target} ]]; then
-    if [[ -L ${target} || ! -f ${target} ]] || ! grep -q '^# Managed by SCU24H Aliyun deployment files\.$' "${target}"; then
+    if [[ -L ${target} || ! -f ${target} ]] || ! grep -Eq '^# Managed by SCU24H Aliyun deployment files\.[[:space:]]*$' "${target}"; then
       echo "Refusing to replace unmanaged configuration: ${target}" >&2
       exit 1
     fi

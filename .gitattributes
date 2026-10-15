@@ -1,1 +1,5 @@
 ops/tencent/* text eol=lf
+ops/aliyun/*.sh text eol=lf
+ops/aliyun/*.service text eol=lf
+ops/aliyun/*.timer text eol=lf
+ops/aliyun/*.conf text eol=lf

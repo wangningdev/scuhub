@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import AdminDashboard from "@/components/admin-dashboard";
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
 const summary = {
@@ -12,6 +12,33 @@ const summary = {
   pages: [{ path: "/featured", pageviews: 42 }], startedAt: "2026-10-15T01:00:00Z",
 };
 const item = { id: "suggestion-1", message: "希望增加考试安排提醒", email: "student@example.com", pagePath: "/featured", createdAt: "2026-10-15T03:00:00Z", status: "new", adminNote: "" };
+
+test("public links leave the admin tunnel while admin navigation remains relative", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://campus.example.com");
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/admin/auth") return init?.method === "POST" ? json({ ok: true }) : json({ authenticated: false, configured: true });
+    if (url.startsWith("/api/admin/dashboard")) return json(summary);
+    return json({ items: [], total: 0, page: 1, pageSize: 20 });
+  }));
+  render(<AdminDashboard />);
+  await screen.findByLabelText("管理员访问码");
+  expect(screen.getByRole("link", { name: "返回万事屋" }).getAttribute("href")).toBe("https://campus.example.com/featured");
+  fireEvent.change(screen.getByLabelText("管理员访问码"), { target: { value: "valid-admin-code" } });
+  fireEvent.click(screen.getByRole("button", { name: "进入后台" }));
+  await screen.findByText("今日浏览量");
+  expect(screen.getByRole("link", { name: "查看反馈入口" }).getAttribute("href")).toBe("https://campus.example.com/feedback");
+  expect(screen.getByRole("link", { name: "返回网站" }).getAttribute("href")).toBe("https://campus.example.com/featured");
+  expect(screen.getByRole("link", { name: "网站概览" }).getAttribute("href")).toBe("/admin");
+  expect(screen.getByRole("link", { name: /反馈管理/ }).getAttribute("href")).toBe("/admin/feedback");
+});
+
+test.each(["", "javascript:alert(1)", "https://name:password@example.com"])("invalid public URL %s keeps the safe relative fallback", async (siteUrl) => {
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", siteUrl);
+  vi.stubGlobal("fetch", vi.fn(async () => json({ authenticated: false, configured: true })));
+  render(<AdminDashboard />);
+  await screen.findByLabelText("管理员访问码");
+  expect(screen.getByRole("link", { name: "返回万事屋" }).getAttribute("href")).toBe("/featured");
+});
 
 test("does not fetch private data before authentication and explains a rejected code", async () => {
   const fetcher = vi.fn(async (_url: string, init?: RequestInit) => init?.method === "POST" ? json({ error: "invalid_code" }, 401) : json({ authenticated: false, configured: true }));

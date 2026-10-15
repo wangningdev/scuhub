@@ -36,6 +36,13 @@ const pageNames: Record<string, string> = {
   "/ranking": "热点榜", "/sites": "校园网站", "/favorites": "我的收藏",
   "/events": "校园活动", "/feedback": "意见反馈",
 };
+function publicPageHref(path: "/featured" | "/feedback") {
+  try {
+    const site = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "");
+    if (!(["http:", "https:"].includes(site.protocol)) || site.username || site.password) return path;
+    return new URL(path, site.origin).href;
+  } catch { return path; }
+}
 const number = (value: number) => new Intl.NumberFormat("zh-CN").format(value);
 const dateTime = (value: string) => {
   const date = new Date(value);
@@ -255,7 +262,7 @@ export default function AdminDashboard({ initialView = "overview" }: { initialVi
   }
 
   if (!authenticated) return <main className="adm-auth-shell">
-    <Link className="adm-auth-back" href="/featured"><ArrowLeft size={16} />返回万事屋</Link>
+    <Link className="adm-auth-back" href={publicPageHref("/featured")}><ArrowLeft size={16} />返回万事屋</Link>
     <section className="adm-auth-card" aria-labelledby="adm-login-title">
       <span className="adm-brand-mark">万</span><span className="adm-eyebrow">WANSHIWU · ADMIN</span>
       <h1 id="adm-login-title">网站管理后台</h1><p>查看网站访问情况，认真处理每一条建议。</p>
@@ -278,7 +285,7 @@ export default function AdminDashboard({ initialView = "overview" }: { initialVi
     <aside className="adm-sidebar">
       <Link className="adm-brand" href="/admin"><span className="adm-brand-mark">万</span><span><strong>万事屋</strong><small>网站管理后台</small></span></Link>
       <span className="adm-nav-label">工作空间</span><nav aria-label="后台导航"><Link className={initialView === "overview" ? "adm-nav-active" : ""} href="/admin" aria-current={initialView === "overview" ? "page" : undefined}><BarChart3 size={18} />网站概览</Link><Link className={initialView === "feedback" ? "adm-nav-active" : ""} href="/admin/feedback" aria-current={initialView === "feedback" ? "page" : undefined}><MessageSquare size={18} />反馈管理{dashboard?.totals.pending ? <b>{number(dashboard.totals.pending)}</b> : null}</Link></nav>
-      <div className="adm-sidebar-bottom"><div className="adm-auto-note"><ShieldCheck size={17} /><div><strong>信息自动更新</strong><p>截止日期与活动由系统自动判断，无需人工审核。</p></div></div><Link href="/feedback"><MessageSquare size={16} />查看反馈入口<ArrowUpRight size={14} /></Link><Link href="/featured"><ArrowLeft size={16} />返回网站<ArrowUpRight size={14} /></Link><button onClick={logout} disabled={loggingOut}><LogOut size={16} />{loggingOut ? "正在退出…" : "退出登录"}</button></div>
+      <div className="adm-sidebar-bottom"><div className="adm-auto-note"><ShieldCheck size={17} /><div><strong>信息自动更新</strong><p>截止日期与活动由系统自动判断，无需人工审核。</p></div></div><Link href={publicPageHref("/feedback")}><MessageSquare size={16} />查看反馈入口<ArrowUpRight size={14} /></Link><Link href={publicPageHref("/featured")}><ArrowLeft size={16} />返回网站<ArrowUpRight size={14} /></Link><button onClick={logout} disabled={loggingOut}><LogOut size={16} />{loggingOut ? "正在退出…" : "退出登录"}</button></div>
     </aside>
     <div className="adm-main">
       <header className="adm-topbar"><div><span className="adm-breadcrumb">管理后台</span><span>/</span><strong>{title}</strong></div><span className="adm-admin-identity"><ShieldCheck size={15} />管理员</span></header>
