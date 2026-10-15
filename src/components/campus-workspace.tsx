@@ -30,6 +30,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { sources as sourceCatalog } from "@/data/sources";
 import { topicCatalog } from "@/lib/taxonomy";
 import { monthlyEvents, selectFeaturedPosts } from "@/lib/featured";
+import { sourceUpdateLabel } from "@/lib/source-status";
 import {
   deadlineLabel,
   exactSiteMatches,
@@ -432,7 +433,7 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
         <div><button className={preferences.audience === "undergraduate" ? "selected" : ""} onClick={() => chooseAudience("undergraduate")}>本科生</button><button className={preferences.audience === "graduate" ? "selected" : ""} onClick={() => chooseAudience("graduate")}>研究生</button></div>
       </div>
       <nav className="workspace-navigation" aria-label="主要导航">{navigation.map((item) => { const Icon = item.icon; return <Link key={item.view} href={item.href} aria-current={currentView === item.view ? "page" : undefined} onClick={(e) => handleNavClick(e, item)}><Icon size={19} /><span>{item.label}</span></Link>; })}</nav>
-      <div className="restricted-sources"><span>官网直达</span>{restrictedSources.map((source) => <a key={source.id} href={source.listUrl} target="_blank" rel="noopener noreferrer"><span><strong>{source.name}</strong><small>{source.accessStatus === "pending" ? "自动刷新暂受限制" : "暂不可自动聚合"}</small></span><ExternalLink size={14} /></a>)}</div>
+      <div className="restricted-sources"><span>官网直达</span>{restrictedSources.map((source) => <a key={source.id} href={source.listUrl} target="_blank" rel="noopener noreferrer"><span><strong>{source.name}</strong><small>{source.accessStatus === "pending" ? sourceUpdateLabel(feed.sources.find((item) => item.id === source.id), now) : "暂不可自动聚合"}</small></span><ExternalLink size={14} /></a>)}</div>
       <p className="sidebar-disclaimer">仅聚合公开信息，不读取登录后的个人数据</p>
     </aside>
 

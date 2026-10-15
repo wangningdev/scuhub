@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { publishAutomaticDeadlines } from "./automatic-deadlines";
 import { enabledSourceIds, fetchNoticeDeadline, type ServerSourceId } from "./server-crawler";
+import { isBrowserSource } from "./browser-source-import";
 
 /** Retry legacy or interrupted automatic decisions using the original official article. */
 export async function reconcilePendingDeadlines(apply = false) {
@@ -18,7 +19,7 @@ export async function reconcilePendingDeadlines(apply = false) {
   const posts = data ?? [];
   for (let index = 0; index < posts.length; index += 4) {
     await Promise.all(posts.slice(index, index + 4).map(async (post) => {
-      if (!enabledSourceIds.includes(post.source_id as ServerSourceId) || post.manual_overrides?.some((field: string) => field === "deadlineAt" || field === "deadlineStatus")) return;
+      if (!enabledSourceIds.includes(post.source_id as ServerSourceId) || isBrowserSource(post.source_id) || post.manual_overrides?.some((field: string) => field === "deadlineAt" || field === "deadlineStatus")) return;
       summary.checked += 1;
       try {
         const notice = await fetchNoticeDeadline(post.source_id as ServerSourceId, { title: post.title, url: post.url, published_at: post.published_at, published_precision: post.published_precision, fingerprint: post.fingerprint });

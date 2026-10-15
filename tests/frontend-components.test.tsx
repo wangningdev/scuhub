@@ -49,6 +49,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
   window.history.replaceState({}, "", "/");
 });
+test("official source shortcuts show actual failures and recover when a fresh successful feed arrives", async () => {
+  localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", onboardingComplete: true }));
+  const feed = { posts: [], sources: [{ id: "gs", name: "研究生院", lastSuccessAt: null as string | null, consecutiveFailures: 3 }, { id: "tuanwei", name: "校团委", lastSuccessAt: null as string | null, consecutiveFailures: 0 }], lastUpdatedAt: "", source: "supabase" as const, rankingAvailable: false, nowIso: "2026-10-15T10:00:00Z" };
+  let complete!: (response: unknown) => void;
+  vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => { complete = resolve; })));
+  const { container } = render(<PreferencesProvider><CampusWorkspace view="timeline" allSites={sites} initialFeed={feed} /></PreferencesProvider>);
+  const labels = () => [...container.querySelectorAll(".restricted-sources small")].map((element) => element.textContent);
+  expect(labels()).toEqual(["更新暂时延迟", "等待同步"]);
+  complete({ ok: true, json: async () => ({ ...feed, sources: feed.sources.map((source) => ({ ...source, lastSuccessAt: "2026-10-15T09:59:00Z", consecutiveFailures: 0 })) }) });
+  await waitFor(() => expect(labels()).toEqual(["自动更新中", "自动更新中"]));
+});
 function Probe() {
   const { prefs, setPrefs } = usePreferences();
   return (

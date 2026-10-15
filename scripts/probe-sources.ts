@@ -1,6 +1,7 @@
 import { fetchServerSource, fetchOfficialPublication, parseServerSource, serverSourceConfig, enabledSourceIds } from "../src/lib/server-crawler";
+import { isBrowserSource } from "../src/lib/browser-source-import";
 
-const sourceIds = enabledSourceIds;
+const sourceIds = enabledSourceIds.filter((id) => !isBrowserSource(id));
 async function main() {
   const results = await Promise.allSettled(sourceIds.map(async (sourceId) => {
     const notices = parseServerSource(sourceId, await fetchServerSource(sourceId));

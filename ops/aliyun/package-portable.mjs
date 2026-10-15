@@ -73,7 +73,7 @@ async function main() {
   };
   const crawlerBundleOptions = {
     ...bundleOptions,
-    external: ["tesseract.js", "@tesseract.js-data/chi_sim"],
+    external: ["tesseract.js", "@tesseract.js-data/chi_sim", "playwright"],
     define: { "import.meta.url": "__SCU24H_IMPORT_META_URL__" },
     banner: { js: "const __SCU24H_IMPORT_META_URL__ = require('node:url').pathToFileURL(__filename).href;" },
   };
@@ -81,6 +81,11 @@ async function main() {
     ...crawlerBundleOptions,
     entryPoints: ["scripts/crawl-worker.ts"],
     outfile: path.join(output, "crawler.cjs"),
+  });
+  await build({
+    ...crawlerBundleOptions,
+    entryPoints: ["scripts/probe-browser-sources.ts"],
+    outfile: path.join(output, "probe-browser-sources.cjs"),
   });
   await build({
     ...crawlerBundleOptions,

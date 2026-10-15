@@ -32,6 +32,7 @@ for (const route of ["/", "/featured", "/timeline", "/events", "/sites", "/news"
   if (expectedHeading) assert(html.includes(`<h1>${expectedHeading}</h1>`), `Heading failed: ${route}`);
   for (const label of ["精选", "全部动态", "分板块", "热点榜", "校园网站", "我的收藏"]) assert(html.includes(`>${label}</span>`), `Navigation missing: ${label}`);
   assert(!html.includes("暂无已审核"), "Manual activity review text remains");
+  assert(!html.includes("自动刷新暂受限制"), "Hard-coded browser source status remains");
   if (route === "/sections") {
     assert(html.includes("分板块浏览"), "Sections page heading missing");
     assert((html.match(/class="section-column"/g) ?? []).length >= 5, "Sections content missing");
