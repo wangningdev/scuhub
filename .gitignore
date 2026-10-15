@@ -41,6 +41,9 @@ yarn-error.log*
 .dev.vars*
 /supabase/.temp/
 
+# Private administration evidence stays on this machine.
+/artifacts/deployment/admin-*.jpg
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

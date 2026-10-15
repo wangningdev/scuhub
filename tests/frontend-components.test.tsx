@@ -198,7 +198,8 @@ test("workspace navigation reuses the feed and follows history and category link
   localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", onboardingComplete: true }));
   render(<PreferencesProvider><CampusWorkspace view="timeline" allSites={sites} initialFeed={{ posts, sources: [], lastUpdatedAt: posts[0].updatedAt, source: "cache", rankingAvailable: false, nowIso: "2026-09-08T12:00:00+08:00" }} /></PreferencesProvider>);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  const initialRequests = fetchMock.mock.calls.length;
+  const feedRequests = () => fetchMock.mock.calls.filter(([url]) => url === "/api/posts").length;
+  const initialRequests = feedRequests();
   fireEvent.click(screen.getAllByRole("link", { name: "分板块" })[0]);
   expect(screen.getByRole("heading", { name: "分板块浏览" })).toBeTruthy();
   expect(window.location.pathname).toBe("/sections");
@@ -217,7 +218,7 @@ test("workspace navigation reuses the feed and follows history and category link
   window.history.replaceState({}, "", "/timeline");
   fireEvent(window, new PopStateEvent("popstate"));
   expect(screen.getByRole("heading", { name: "全部动态" })).toBeTruthy();
-  expect(fetchMock.mock.calls.length).toBe(initialRequests);
+  expect(feedRequests()).toBe(initialRequests);
 });
 
 test("favorites collect notices and sites, persist across reloads and ignore browsing filters", async () => {

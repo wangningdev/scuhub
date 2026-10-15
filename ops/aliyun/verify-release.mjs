@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 const origin = process.argv[2] || "http://127.0.0.1:32024";
 const address = new URL(origin);
 assert(["http:", "https:"].includes(address.protocol));
+const publicOrigin = new URL(process.argv[3] || process.env.NEXT_PUBLIC_SITE_URL || origin).origin;
 const request = async (path, options = {}) => fetch(new URL(path, address), {
   ...options,
   signal: AbortSignal.timeout(45000),
@@ -19,7 +20,7 @@ assert(feed.sources.some(source => source.id === "gs"), "Graduate school source 
 assert(feed.sources.some(source => source.id === "tuanwei"), "Youth league source missing");
 console.log(JSON.stringify({ database: feed.source, posts: feed.posts.length, sources: feed.sources.length }));
 let home;
-for (const route of ["/", "/featured", "/timeline", "/events", "/sites", "/news", "/ranking", "/sections", "/favorites"]) {
+for (const route of ["/", "/featured", "/timeline", "/events", "/sites", "/news", "/ranking", "/sections", "/favorites", "/feedback"]) {
   const response = await request(route);
   assert.equal(response.status, 200, `Page failed: ${route}`);
   const html = await response.text();
@@ -40,6 +41,11 @@ for (const route of ["/", "/featured", "/timeline", "/events", "/sites", "/news"
   if (route === "/favorites") {
     assert(html.includes("<h1>我的收藏</h1>"), "Favorites page heading missing");
     assert(html.includes('role="tablist"'), "Favorites tabs missing");
+  }
+  assert(html.includes("反馈与建议"), `Feedback entry missing: ${route}`);
+  if (route === "/feedback") {
+    assert(html.includes("说说你的想法") && html.includes("发送反馈"), "Feedback form missing");
+    assert(!html.includes('type="file"'), "Screenshot upload must not be present");
   }
   if (route === "/") home = html;
   console.log(`page_ok ${route}`);
@@ -65,3 +71,19 @@ assert.equal((await request("/api/admin/review", { method: "PATCH" })).status, 4
 assert.equal((await request("/api/admin/session", { method: "POST" })).status, 410);
 assert.equal((await (await request("/api/admin/review")).json()).mode, "automatic");
 console.log("automatic_policy_ok");
+for (const path of ["/api/admin/dashboard", "/api/admin/feedback"]) {
+  const response = await request(path);
+  assert.equal(response.status, 401, `Private data exposed: ${path}`);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+}
+for (const path of ["/admin", "/admin/feedback"]) {
+  const response = await request(path);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert(html.includes("万事屋") && !/"digest":"[0-9]+"/.test(html), `Admin page failed: ${path}`);
+  assert(!html.includes("SUPABASE_SERVICE_ROLE_KEY"), "Private configuration in HTML");
+}
+for (const path of ["/api/feedback", "/api/visits"]) {
+  assert.equal((await request(path, { method: "POST", headers: { "content-type": "application/json", origin: publicOrigin }, body: "{}" })).status, 400);
+}
+console.log("admin_and_feedback_privacy_ok");
