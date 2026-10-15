@@ -19,7 +19,6 @@
     "reconcile:events": "tsx scripts/reconcile-events.ts",
     "sync:taxonomy": "tsx scripts/sync-source-taxonomy.ts",
     "probe:sources": "tsx scripts/probe-sources.ts",
-    "probe:browser": "tsx scripts/probe-browser-sources.ts",
     "check:links": "tsx scripts/check-links.ts",
     "verify": "npm run lint && npm run typecheck && npm run test && npm run build"
   },
@@ -31,7 +30,6 @@
     "date-fns": "^4.4.0",
     "lucide-react": "^1.40.0",
     "next": "16.3.4",
-    "playwright": "1.64.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "tesseract.js": "^7.0.0",

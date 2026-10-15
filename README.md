@@ -11,14 +11,14 @@ npm install
 npm run dev
 ```
 
-未配置 Supabase 或暂时无法访问数据库时，首页与信息页使用已配置的公开信息流缓存；没有缓存时展示空状态，不导入本地示例通知。
+未配置 Supabase 时，首页与信息页自动使用 `src/data/posts.ts` 的人工维护数据，网站仍可完整运行。
 
 ## Supabase 配置
 
 1. 创建 Supabase 项目，按文件名顺序在 SQL Editor 中执行 `supabase/migrations/` 下的全部迁移。
 2. 复制 `.env.example` 为 `.env.local`，填写项目 URL、匿名密钥、服务角色密钥，并生成随机的 `LINK_REPORT_SALT`。
 3. Vercel 设置同名环境变量。`SUPABASE_SERVICE_ROLE_KEY` 和 `LINK_REPORT_SALT` 只能作为服务端变量，禁止使用 `NEXT_PUBLIC_` 前缀。
-4. GitHub Actions、Cloudflare 和 Vercel 不承担生产采集写入。现有阿里云服务器使用 systemd 定时采集，每轮结束十分钟后再次运行；配置和验收见 `ops/aliyun/README.md`。Windows 本机计划任务仅保留为备用工具，不是当前生产运行方式。
+4. 川大栏目当前拒绝 GitHub Actions、Cloudflare 和 Vercel 的海外网络访问，因此它们不承担生产写入。生产采集使用一台可访问公开栏目的 Windows 设备：安全保存 `.env.local` 后，运行 `scripts/install-local-crawler-task.ps1` 安装每 30 分钟的计划任务。该设备需保持开机并处于当前 Windows 账户会话中。
 
 Supabase 的公开策略只允许读取 `published` 通知和启用的来源。采集、人工运营及失效链接反馈均通过服务角色执行。
 
@@ -50,14 +50,8 @@ npm run check:links
 
 将仓库连接到 Vercel，使用默认 Next.js 设置即可。`main` 分支作为生产环境，Pull Request 自动获得预览环境。正式域名确定后，将 `NEXT_PUBLIC_SITE_URL` 改为完整 HTTPS 地址，用于 sitemap、robots 和分享元数据。
 
-当前公网验收使用现有阿里云轻量服务器，部署、健康检查、失败回滚和十分钟采集配置见 [`ops/aliyun/README.md`](ops/aliyun/README.md)。腾讯云保留历史部署说明，Vercel 保留为受登录保护的预览环境；正式域名仍待完成备案及 HTTPS 配置。
+中国大陆正式站使用现有腾讯云轻量服务器，Vercel仅保留为受登录保护的预览环境。服务器初始化、自动部署、Nginx、健康检查、失败回滚和十分钟采集配置见 [`ops/tencent/README.md`](ops/tencent/README.md)。在域名完成 ICP 备案前不要开放大陆生产域名。
 
 ## 隐私与边界
 
 站内收藏、身份、校区和关注分类只存储在当前浏览器的 `scu24h.preferences.v2` 中，并自动迁移旧版偏好。匿名统计不记录搜索文本；失效链接反馈与通知点击均不保存原始 IP，只保存按日加盐哈希用于防刷。排行榜只使用来源官网公开显示的浏览量。万事屋是面向川大学生的个人信息小站，所有办理要求以原网站内容为准。
-
-## 研究生院与校团委浏览器采集
-
-这两个来源使用固定版本 Playwright 1.64.1 的完整 Chromium。`npm run probe:browser` 只读验证两站列表和各至少两篇详情，不获取写入租约、不导入通知。服务器安装与预检说明见 `ops/aliyun/README.md`。只有预检通过后才可配置 `BROWSER_CRAWLER_ENABLED=true`；默认关闭，未通过验证不代表已经实现自动更新。
-
-正式采集先完成其他 15 个 HTTP 来源及自动处理，再启动一个带沙箱的浏览器串行读取两站，每站独立上下文和两分钟预算，完成后关闭。仍使用既有去重、租约、入库及截止自动判断；网页请求不启动浏览器。官网直达处根据最近成功时间和连续失败次数显示等待、更新中或延迟。

@@ -37,7 +37,7 @@ function visit(name, base) {
   const pkg = JSON.parse(fs.readFileSync(manifest, 'utf8'));
   for (const dependency of Object.keys(pkg.dependencies || {})) visit(dependency, directory);
 }
-for (const name of ['tesseract.js', '@tesseract.js-data/chi_sim', 'playwright']) visit(name, root);
+for (const name of ['tesseract.js', '@tesseract.js-data/chi_sim']) visit(name, root);
 NODE
 )
 
@@ -56,16 +56,10 @@ fi
 
 node_modules/.bin/esbuild scripts/crawl-worker.ts \
   --bundle --platform=node --target=node22 --format=cjs \
-  --external:tesseract.js --external:@tesseract.js-data/chi_sim --external:playwright \
+  --external:tesseract.js --external:@tesseract.js-data/chi_sim \
   --define:import.meta.url=__SCU24H_IMPORT_META_URL__ \
   --banner:js="const __SCU24H_IMPORT_META_URL__ = require('node:url').pathToFileURL(__filename).href;" \
   --outfile="${release}/crawler.cjs"
-node_modules/.bin/esbuild scripts/probe-browser-sources.ts \
-  --bundle --platform=node --target=node22 --format=cjs \
-  --external:tesseract.js --external:@tesseract.js-data/chi_sim --external:playwright \
-  --define:import.meta.url=__SCU24H_IMPORT_META_URL__ \
-  --banner:js="const __SCU24H_IMPORT_META_URL__ = require('node:url').pathToFileURL(__filename).href;" \
-  --outfile="${release}/probe-browser-sources.cjs"
 node_modules/.bin/esbuild ops/aliyun/register-sources.ts \
   --bundle --platform=node --target=node22 --format=cjs \
   --outfile="${release}/register-sources.cjs"

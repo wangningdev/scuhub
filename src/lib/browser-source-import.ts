@@ -1,13 +1,8 @@
-import { extractHtmlBody, parseOfficialPublication, parseServerSource, parseVisibleViewCounter, serverSourceConfig, summarizeBody, callCrawlerRpc, type ServerNotice } from "./server-crawler";
+import { extractHtmlBody, parseOfficialPublication, parseServerSource, serverSourceConfig, summarizeBody, type ServerNotice } from "./server-crawler";
 import { classifyPost, inferAudience, inferCampus, inferTopics } from "./crawler/classify";
 import { extractDeadline } from "./crawler/deadline";
 
-export const browserSourceIds = ["gs", "tuanwei"] as const;
-export type BrowserSourceId = typeof browserSourceIds[number];
-
-export function isBrowserSource(id: string): id is BrowserSourceId {
-  return (browserSourceIds as readonly string[]).includes(id);
-}
+export type BrowserSourceId = "gs" | "tuanwei";
 
 export interface PreparedBrowserSnapshot {
   capturedAt: string;
@@ -80,7 +75,6 @@ export function prepareBrowserSourceImport(value: unknown, now = new Date()): Pr
       const body = extractHtmlBody(html);
       if (body.length < 25) continue;
       const deadline = extractDeadline(body, publication.publishedAt);
-      const viewCount = parseVisibleViewCounter(html).inline;
       notices.push({
         ...notice,
         published_at: publication.publishedAt,
@@ -92,7 +86,6 @@ export function prepareBrowserSourceImport(value: unknown, now = new Date()): Pr
         content_kind: "notice",
         summary: summarizeBody(body),
         deadline_checked: true,
-        ...(viewCount == null ? {} : { source_view_count: viewCount }),
         ...(deadline ? { deadline_at: deadline.deadlineAt, deadline_text: deadline.deadlineText, deadline_confidence: deadline.confidence } : {}),
       });
     }
@@ -100,11 +93,4 @@ export function prepareBrowserSourceImport(value: unknown, now = new Date()): Pr
     return { id, notices, skipped: discovered.length - notices.length };
   });
   return { capturedAt: capturedTime.toISOString(), sources: prepared };
-}
-
-export async function publishBrowserSource(source: PreparedBrowserSnapshot["sources"][number], token: string) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error("server_configuration_missing");
-  await callCrawlerRpc(url, key, "finish_crawl_v2", { p_source_id: source.id, p_token: token, p_posts: source.notices, p_publish: true });
 }

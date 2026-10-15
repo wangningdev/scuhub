@@ -1,5 +1,5 @@
 import { readFile, stat } from "node:fs/promises";
-import { prepareBrowserSourceImport, publishBrowserSource } from "../../src/lib/browser-source-import";
+import { prepareBrowserSourceImport } from "../../src/lib/browser-source-import";
 import { callCrawlerRpc } from "../../src/lib/server-crawler";
 import { publishAutomaticDeadlines } from "../../src/lib/automatic-deadlines";
 
@@ -17,7 +17,7 @@ async function main() {
     const token = await callCrawlerRpc(url, key, "acquire_crawl", { p_source_id: source.id });
     if (!token) throw new Error(`browser_source_busy_${source.id}`);
     try {
-      await publishBrowserSource(source, token);
+      await callCrawlerRpc(url, key, "finish_crawl_v2", { p_source_id: source.id, p_token: token, p_posts: source.notices, p_publish: true });
     } catch {
       await callCrawlerRpc(url, key, "finish_crawl_v2", { p_source_id: source.id, p_token: token, p_posts: [], p_error: "browser_import_failed" }).catch(() => {});
       throw new Error(`browser_source_import_failed_${source.id}`);
