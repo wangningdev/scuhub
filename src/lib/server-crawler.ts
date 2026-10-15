@@ -2,7 +2,11 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { load } from "cheerio";
-import { extractDeadline } from "./crawler/deadline";
+import { extractDeadline, type DeadlineCandidate } from "./crawler/deadline";
+import { publishAutomaticDeadlines } from "./automatic-deadlines";
+import { publishAutomaticEvents } from "./automatic-events";
+import { extractEventCandidatesFromOcr } from "./crawler/events";
+export { extractEventCandidatesFromOcr } from "./crawler/events";
 import { classifyPost, inferAudience, inferCampus, inferTopics } from "./crawler/classify";
 import { parseSourceHtml } from "./crawler/parsers";
 import type { Audience, Campus, Category } from "@/types";
@@ -53,6 +57,7 @@ export interface ServerNotice {
   deadline_at?: string;
   deadline_text?: string;
   deadline_confidence?: number;
+  deadline_checked?: boolean;
   category?: Category;
   audience?: Audience[];
   campus?: Campus[];
@@ -386,64 +391,6 @@ async function fetchVisibleViewCount(html: string, detailUrl: string) {
   } catch { return undefined; }
 }
 
-function parseEventDate(line: string, publishedAt: string) {
-  const full = line.match(/(20\d{2})[年/.\-](\d{1,2})[月/.\-](\d{1,2})日?/);
-  const partial = line.match(/(?<!\d)(\d{1,2})月(\d{1,2})日/);
-  if (!full && !partial) return null;
-  const year = Number(full?.[1] ?? new Intl.DateTimeFormat("en", { timeZone: "Asia/Shanghai", year: "numeric" }).format(new Date(publishedAt)));
-  const month = Number(full?.[2] ?? partial?.[1]);
-  const day = Number(full?.[3] ?? partial?.[2]);
-  const times = [...line.matchAll(/(?<!\d)(\d{1,2})[:：](\d{2})(?!\d)/g)].map((match) => [Number(match[1]), Number(match[2])] as const);
-  const [startHour, startMinute] = times[0] ?? [0, 0];
-  const [endHour, endMinute] = times[1] ?? [startHour, startMinute];
-  const make = (hour: number, minute: number) => new Date(Date.UTC(year, month - 1, day, hour - 8, minute));
-  const start = make(startHour, startMinute);
-  const end = make(endHour, endMinute);
-  if (!Number.isFinite(start.getTime()) || month < 1 || month > 12 || day < 1 || day > 31 || startHour > 23 || endHour > 23) return null;
-  return { startAt: start.toISOString(), endAt: times.length > 1 ? end.toISOString() : undefined };
-}
-
-function normalizeOcrLine(line: string) {
-  return line.replace(/[\u00a0\t]+/g, " ")
-    .replace(/(?<=[\p{Script=Han}])\s+(?=[\p{Script=Han}])/gu, "")
-    .replace(/\s*([年月日时分：:|｜,，。；;（）()【】\-–—])\s*/g, "$1")
-    .replace(/\s+/g, " ").trim();
-}
-
-export function extractEventCandidatesFromOcr(text: string, notice: ServerNotice, imageUrl?: string): EventCandidate[] {
-  const lines = text.split(/\r?\n/).map(normalizeOcrLine).filter((line) => line.length >= 2);
-  const results = new Map<string, EventCandidate>();
-  lines.forEach((line, index) => {
-    const timing = parseEventDate(line, notice.published_at);
-    if (!timing) return;
-    const nearby = lines.slice(Math.max(0, index - 2), Math.min(lines.length, index + 4));
-    const sameLineTitle = line.split(/20\d{2}年\d{1,2}月\d{1,2}日|(?<!\d)\d{1,2}月\d{1,2}日/)[0]
-      .replace(/^[|｜\s]+|[|｜\s]+$/g, "").replace(/^[一二三四五六七八九十]+[、.．]\s*/, "").trim();
-    const titleLine = (sameLineTitle.length >= 4 && sameLineTitle.length <= 140 ? sameLineTitle : undefined) ??
-      [...lines.slice(Math.max(0, index - 3), index)].reverse()
-        .find((value) => value.length >= 4 && value.length <= 120 && !/^(时间|地点|主办|承办|日期)[：:]?/.test(value) && !/20\d{2}年|\d{1,2}月\d{1,2}日/.test(value));
-    if (!titleLine) return;
-    const locationLine = nearby.find((value) => /(?:地点|校区|体育馆|运动场|报告厅|教室|会议室|活动中心|线上)[：:]?/.test(value));
-    const organizerLine = nearby.find((value) => /(?:主办|承办|举办单位)[：:]?/.test(value));
-    const explicitLocation = locationLine?.match(/(?:地点)[：:]?\s*([^|｜]{2,80})/)?.[1];
-    const campusLocation = locationLine?.match(/((?:望江|江安|华西)校区[^|｜]{0,60})/)?.[1];
-    const location = (explicitLocation ?? campusLocation)?.trim().slice(0, 500);
-    const organizer = organizerLine?.replace(/^.*?(?:主办|承办|举办单位)[：:]?\s*/, "").slice(0, 300);
-    const eventContext = nearby.join(" ");
-    const eventType = /讲座|论坛|报告/.test(eventContext) ? "学术讲座" : /比赛|竞赛|运动/.test(eventContext) ? "体育比赛" : /演出|展演|音乐|文化/.test(eventContext) ? "文艺活动" : "校园活动";
-    const confidence = Math.min(0.95, 0.58 + (location ? 0.14 : 0) + (organizer ? 0.08 : 0) + (timing.endAt ? 0.06 : 0));
-    const campus = inferCampus(`${line} ${location ?? ""}`) as Campus[];
-    const fingerprint = createHash("sha256").update([notice.url, titleLine, timing.startAt, location ?? ""].join("|")).digest("hex");
-    results.set(fingerprint, {
-      source_article_url: notice.url, source_article_title: notice.title, source_published_at: notice.published_at,
-      source_image_url: imageUrl, raw_text: nearby.join("\n").slice(0, 20000), name: titleLine,
-      event_start_at: timing.startAt, event_end_at: timing.endAt, location, campus, organizer,
-      event_type: eventType, confidence, fingerprint,
-    });
-  });
-  return [...results.values()];
-}
-
 async function recognizeCampusEventImages(html: string, notice: ServerNotice) {
   const $ = load(html);
   const imageUrls = $("#vsb_content img,.v_news_content img,.detail-content img")
@@ -500,6 +447,7 @@ async function enrichNotice(id: ServerSourceId, notice: ServerNotice, recognizeE
     let body = "";
     let sourceViewCount: number | undefined;
     let eventCandidates: EventCandidate[] = [];
+    let structuredDeadline: DeadlineCandidate | null = null;
     if (id === "competition") {
       const competitionId = new URL(notice.url).searchParams.get("competitionId");
       if (!competitionId) return { notice, eventCandidates: [] };
@@ -510,7 +458,11 @@ async function enrichNotice(id: ServerSourceId, notice: ServerNotice, recognizeE
       if (Number.isSafeInteger(apiCount) && apiCount! >= 0) sourceViewCount = apiCount;
       if (detail.data?.enrollEnd) {
         const end = new Date(detail.data.enrollEnd * 1000);
-        if (Number.isFinite(end.getTime())) body += ` 报名截止时间 ${new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", year: "numeric", month: "numeric", day: "numeric" }).format(end)}`;
+        if (Number.isFinite(end.getTime())) {
+          const evidence = `报名截止时间 ${new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(end)}`;
+          structuredDeadline = extractDeadline(evidence, effectiveNotice.published_at);
+          body += ` ${evidence}`;
+        }
       }
     } else {
       const detailHtml = await fetchWithPolicy(notice.url, new URL(notice.url).origin, "html");
@@ -523,7 +475,7 @@ async function enrichNotice(id: ServerSourceId, notice: ServerNotice, recognizeE
       sourceViewCount = await fetchVisibleViewCount(detailHtml, notice.url);
       if (id === "campus-events" && recognizeEvents) eventCandidates = await recognizeCampusEventImages(detailHtml, effectiveNotice);
     }
-    const deadline = extractDeadline(body, effectiveNotice.published_at);
+    const deadline = structuredDeadline ?? extractDeadline(body, effectiveNotice.published_at);
     const config = serverSourceConfig[id];
     const category = classifyPost(effectiveNotice.title, config.defaultCategory);
     const audience = inferAudience(`${effectiveNotice.title} ${body.slice(0, 1000)}`, config.defaultAudience);
@@ -534,7 +486,7 @@ async function enrichNotice(id: ServerSourceId, notice: ServerNotice, recognizeE
     const titleTopics = inferTopics(effectiveNotice.title);
     const topics = titleTopics;
     return {
-      notice: { ...effectiveNotice, category, audience, campus, topics, content_kind: "notice" as const, summary,
+      notice: { ...effectiveNotice, category, audience, campus, topics, content_kind: "notice" as const, summary, deadline_checked: true,
         ...(sourceViewCount == null ? {} : { source_view_count: sourceViewCount }),
         ...(deadline ? { deadline_at: deadline.deadlineAt, deadline_text: deadline.deadlineText, deadline_confidence: deadline.confidence } : {}) },
       eventCandidates,
@@ -546,6 +498,13 @@ async function enrichNotice(id: ServerSourceId, notice: ServerNotice, recognizeE
     const config = serverSourceConfig[id];
     return { notice: { ...effectiveNotice, category: config.defaultCategory, audience: config.defaultAudience, campus: ["all"] as Campus[], topics: inferTopics(effectiveNotice.title), content_kind: "notice" as const }, eventCandidates: [] };
   }
+}
+
+export async function fetchNoticeDeadline(id: ServerSourceId, notice: ServerNotice) {
+  if (new URL(notice.url).origin !== new URL(serverSourceConfig[id].url).origin) throw new Error("deadline_source_invalid");
+  const result = await enrichNotice(id, notice);
+  if (!result.notice.deadline_checked) throw new Error("deadline_source_unavailable");
+  return result.notice;
 }
 
 async function enrichNotices(id: ServerSourceId, notices: ServerNotice[]) {
@@ -575,14 +534,18 @@ export async function crawlServerSource(id: ServerSourceId) {
   if (!url || !key) throw new Error("server_configuration_missing");
   const token = await rpc(url, key, "acquire_crawl", { p_source_id: id });
   if (!token) return { status: "skipped" as const, count: 0 };
+  let finished = false;
   try {
     const enriched = await enrichNotices(id, parseServerSource(id, await fetchServerSource(id)));
     await rpc(url, key, "finish_crawl_v2", { p_source_id: id, p_token: token, p_posts: enriched.notices, p_publish: true });
+    finished = true;
+    await publishAutomaticDeadlines(enriched.notices);
     if (enriched.eventCandidates.length) await rpc(url, key, "ingest_event_candidates", { p_source_id: id, p_candidates: enriched.eventCandidates });
+    if (id === "campus-events") await publishAutomaticEvents();
     return { status: "success" as const, count: enriched.notices.length, eventCandidateCount: enriched.eventCandidates.length };
   } catch (error) {
     const code = error instanceof Error && /^[a-z_]+(?:\d+)?$/.test(error.message) ? error.message : "crawl_failed";
-    await rpc(url, key, "finish_crawl_v2", { p_source_id: id, p_token: token, p_posts: [], p_error: code });
+    if (!finished) await rpc(url, key, "finish_crawl_v2", { p_source_id: id, p_token: token, p_posts: [], p_error: code });
     console.error(JSON.stringify({ source: id, status: "failed", code }));
     throw new Error(code);
   }

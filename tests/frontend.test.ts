@@ -4,6 +4,7 @@ import {
   searchPosts,
   isTodayPost,
   daysUntil,
+  deadlineLabel,
   upcomingPosts,
   exactSiteMatches,
   formatDate,
@@ -11,6 +12,10 @@ import {
 import { posts } from "@/data/posts";
 import { sites } from "@/data/sites";
 describe("frontend state and filtering", () => {
+  it("marks a passed cutoff as expired even on the same Shanghai calendar date", () => {
+    expect(deadlineLabel("2026-10-15T12:00:00+08:00", Date.parse("2026-10-15T13:00:00+08:00"))).toBe("已截止");
+    expect(deadlineLabel("2026-10-15T18:00:00+08:00", Date.parse("2026-10-15T13:00:00+08:00"))).toBe("今天截止");
+  });
   it("keeps empty and invalid dates safe while preserving Shanghai date formatting", () => {
     expect(formatDate("")).toBe("时间待更新");
     expect(formatDate("invalid", true)).toBe("时间待更新");

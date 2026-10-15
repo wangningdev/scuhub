@@ -151,6 +151,7 @@ export function daysUntil(value: string, now: number) {
   );
 }
 export function deadlineLabel(value: string, now: number) {
+  if (Date.parse(value) <= now) return "已截止";
   const days = daysUntil(value, now);
   return days === 0
     ? "今天截止"

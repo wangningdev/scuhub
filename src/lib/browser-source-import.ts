@@ -1,5 +1,6 @@
 import { extractHtmlBody, parseOfficialPublication, parseServerSource, serverSourceConfig, summarizeBody, type ServerNotice } from "./server-crawler";
 import { classifyPost, inferAudience, inferCampus, inferTopics } from "./crawler/classify";
+import { extractDeadline } from "./crawler/deadline";
 
 export type BrowserSourceId = "gs" | "tuanwei";
 
@@ -73,6 +74,7 @@ export function prepareBrowserSourceImport(value: unknown, now = new Date()): Pr
       if (!publication || Date.parse(publication.publishedAt) > capturedTime.getTime()) continue;
       const body = extractHtmlBody(html);
       if (body.length < 25) continue;
+      const deadline = extractDeadline(body, publication.publishedAt);
       notices.push({
         ...notice,
         published_at: publication.publishedAt,
@@ -83,6 +85,8 @@ export function prepareBrowserSourceImport(value: unknown, now = new Date()): Pr
         topics: inferTopics(notice.title),
         content_kind: "notice",
         summary: summarizeBody(body),
+        deadline_checked: true,
+        ...(deadline ? { deadline_at: deadline.deadlineAt, deadline_text: deadline.deadlineText, deadline_confidence: deadline.confidence } : {}),
       });
     }
     if (!notices.length) throw new Error(`browser_source_no_valid_notices_${id}`);

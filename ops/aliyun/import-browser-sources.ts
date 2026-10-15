@@ -1,6 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { prepareBrowserSourceImport } from "../../src/lib/browser-source-import";
 import { callCrawlerRpc } from "../../src/lib/server-crawler";
+import { publishAutomaticDeadlines } from "../../src/lib/automatic-deadlines";
 
 async function main() {
   const snapshotPath = process.argv[2];
@@ -21,6 +22,7 @@ async function main() {
       await callCrawlerRpc(url, key, "finish_crawl_v2", { p_source_id: source.id, p_token: token, p_posts: [], p_error: "browser_import_failed" }).catch(() => {});
       throw new Error(`browser_source_import_failed_${source.id}`);
     }
+    await publishAutomaticDeadlines(source.notices);
     console.log(JSON.stringify({ method: "public_browser_snapshot", sourceId: source.id, count: source.notices.length, skipped: source.skipped, capturedAt: prepared.capturedAt, status: "success" }));
   }
 }

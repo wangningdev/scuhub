@@ -84,6 +84,16 @@ async function main() {
   });
   await build({
     ...crawlerBundleOptions,
+    entryPoints: ["scripts/reconcile-deadlines.ts"],
+    outfile: path.join(output, "reconcile-deadlines.cjs"),
+  });
+  await build({
+    ...crawlerBundleOptions,
+    entryPoints: ["scripts/reconcile-events.ts"],
+    outfile: path.join(output, "reconcile-events.cjs"),
+  });
+  await build({
+    ...crawlerBundleOptions,
     entryPoints: ["ops/aliyun/import-browser-sources.ts"],
     outfile: path.join(output, "import-browser-sources.cjs"),
   });

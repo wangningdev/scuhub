@@ -130,22 +130,22 @@ test("successful feedback displays receipt", async () => {
   await screen.findByText("反馈已收到");
 });
 
-test("first visit requires an identity and exposes all five navigation modes", async () => {
+test("first visit requires an identity and exposes all six navigation modes", async () => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
   render(<PreferencesProvider><CampusWorkspace view="timeline" allSites={sites} initialFeed={{ posts, sources: [], lastUpdatedAt: "2026-09-08T08:00:00+08:00", source: "cache", rankingAvailable: false, nowIso: "2026-09-08T10:00:00+08:00" }} /></PreferencesProvider>);
   expect(await screen.findByRole("dialog", { name: "先选择你的身份" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /我是本科生/ }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "先选择你的身份" })).toBeNull());
   expect(JSON.parse(localStorage.getItem(key)!).onboardingComplete).toBe(true);
-  for (const label of ["时间线", "分板块", "热门排行", "校园网站", "我的收藏"]) expect(screen.getAllByRole("link", { name: label })).toHaveLength(2);
-  for (const link of screen.getAllByRole("link", { name: "时间线" })) expect(link.getAttribute("href")).toBe("/timeline");
+  for (const label of ["精选", "全部动态", "分板块", "热点榜", "校园网站", "我的收藏"]) expect(screen.getAllByRole("link", { name: label })).toHaveLength(2);
+  for (const link of screen.getAllByRole("link", { name: "全部动态" })) expect(link.getAttribute("href")).toBe("/timeline");
 });
 
 test("an empty successful feed renders without invalid date errors", () => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
   render(<PreferencesProvider><CampusWorkspace view="timeline" allSites={sites} initialFeed={{ posts: [], sources: [], lastUpdatedAt: "", source: "supabase", rankingAvailable: false, nowIso: "2026-10-14T10:00:00+08:00" }} /></PreferencesProvider>);
   expect(screen.getByText("暂无已发布通知")).toBeTruthy();
-  expect(screen.getByRole("heading", { name: "校园通知时间线" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "全部动态" })).toBeTruthy();
   const sourceSelector = screen.getByRole("combobox", { name: "来源" }) as HTMLSelectElement;
   expect([...sourceSelector.options].map(option => option.value)).toEqual(expect.arrayContaining(["gs", "tuanwei"]));
 });
@@ -209,14 +209,14 @@ test("workspace navigation reuses the feed and follows history and category link
   expect(screen.getByRole("heading", { name: "分板块浏览" })).toBeTruthy();
   fireEvent.click(screen.getAllByRole("link", { name: "校园网站" })[0]);
   expect(screen.getByRole("heading", { name: "校园网站导航" })).toBeTruthy();
-  fireEvent.click(screen.getAllByRole("link", { name: "热门排行" })[0]);
-  expect(screen.getByRole("heading", { name: "近 7 天官网热度" })).toBeTruthy();
+  fireEvent.click(screen.getAllByRole("link", { name: "热点榜" })[0]);
+  expect(screen.getByRole("heading", { name: "热点榜" })).toBeTruthy();
   window.history.replaceState({}, "", "/sections?category=" + encodeURIComponent("生活服务"));
   fireEvent(window, new PopStateEvent("popstate"));
   expect(screen.getByRole("heading", { name: "校园生活" })).toBeTruthy();
   window.history.replaceState({}, "", "/timeline");
   fireEvent(window, new PopStateEvent("popstate"));
-  expect(screen.getByRole("heading", { name: "校园通知时间线" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "全部动态" })).toBeTruthy();
   expect(fetchMock.mock.calls.length).toBe(initialRequests);
 });
 
@@ -265,4 +265,24 @@ test("only confirmed valid deadlines appear beside notice titles", async () => {
     expect(screen.getByRole("link", { name: title }).querySelector(".post-deadline")).toBeNull();
   }
   expect(screen.getAllByText("还剩 3 天")).toHaveLength(1);
+});
+
+test("featured, all updates and monthly events share navigation, history and favorites", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", onboardingComplete: true }));
+  const base = { ...posts[0], publishedAt: "2026-10-14T09:00:00+08:00", deadlineAt: undefined, deadlineStatus: null, audience: ["all"] as typeof posts[0]["audience"] };
+  const items = [{ ...base, id: "selected", title: "本科生选课安排通知" }, { ...base, id: "general", title: "学院工作总结会议" }, { ...base, id: "event", title: "校园艺术作品展", contentKind: "event" as const, eventStartAt: "2026-09-18T09:00:00+08:00", eventEndAt: "2026-10-31T17:00:00+08:00", eventLocation: "望江校区博物馆" }];
+  render(<PreferencesProvider><CampusWorkspace view="featured" allSites={sites} initialFeed={{ posts: items, sources: [], lastUpdatedAt: base.publishedAt, source: "cache", rankingAvailable: false, nowIso: "2026-10-15T12:00:00+08:00" }} /></PreferencesProvider>);
+  expect(await screen.findByRole("heading", { name: "精选" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "学院工作总结会议" })).toBeNull();
+  fireEvent.click(screen.getAllByRole("link", { name: "全部动态" })[0]);
+  expect(screen.getByRole("link", { name: "学院工作总结会议" })).toBeTruthy();
+  expect(document.title).toBe("全部动态｜万事屋");
+  fireEvent.click(screen.getByRole("link", { name: "查看全部" }));
+  expect(window.location.pathname).toBe("/events");
+  expect(screen.getByRole("heading", { name: "校园活动" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "校园艺术作品展" })).toBeTruthy();
+  window.history.replaceState({}, "", "/");
+  fireEvent(window, new PopStateEvent("popstate"));
+  expect(screen.getByRole("heading", { name: "精选" })).toBeTruthy();
 });

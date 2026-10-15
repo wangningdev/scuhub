@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { extractEventCandidatesFromOcr, extractHtmlBody, fetchServerSource, parseOfficialPublication, parseServerSource, parseVisibleViewCounter, summarizeBody, enabledSourceIds, serverSourceConfig } from "@/lib/server-crawler";
+import { extractEventCandidatesFromOcr, extractHtmlBody, fetchNoticeDeadline, fetchServerSource, parseOfficialPublication, parseServerSource, parseVisibleViewCounter, summarizeBody, enabledSourceIds, serverSourceConfig } from "@/lib/server-crawler";
 import { sources } from "@/data/sources";
 
 const samples = {
@@ -9,6 +9,16 @@ const samples = {
   gs: `<div class="notlic fr"><div class="hd"><ul><li><span class="fr gay">2026-10-10</span><a href="info/1092/6459.htm" title="研究生转专业公示（2026-2027学年秋季学期）">[通知公告]研究生转专业公示（2026-2027学年秋季学期）</a></li></ul></div></div>`,
   tuanwei: `<main class="innerbox"><ul><li class="hvr-underline-from-left"><time>2026年10月13日</time><a href="../info/1004/28674.htm" title="关于认真做好四川大学2026年江安校区西园围合团委委员会成员选聘工作的通知">关于认真做好四川大学2026年江安校区西园围合团委委员会成员选聘工作的通知</a></li></ul></main>`,
 } as const;
+
+test("competition deadline keeps the official API's exact cutoff", async () => {
+  const cutoff = "2026-10-15T10:30:00.000Z";
+  const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ data: { competitionDesc: "报名截止时间2026年10月16日", enrollEnd: Date.parse(cutoff) / 1000 } }), { headers: { "content-type": "application/json" } }));
+  try {
+    const notice = await fetchNoticeDeadline("competition", { title: "竞赛报名", url: "https://xkjs.scu.edu.cn/home/competition/detail?competitionId=471", published_at: "2026-10-01T00:00:00+08:00", published_precision: "date", fingerprint: "a".repeat(64) });
+    expect(notice.deadline_at).toBe(cutoff);
+    expect(notice.deadline_checked).toBe(true);
+  } finally { request.mockRestore(); }
+});
 
 test.each([
   ["press", "press.scu.edu.cn", "关于本科生教材领取工作的通知"],
@@ -150,7 +160,7 @@ test("detail body extraction handles Visual SiteBuilder containers and tables", 
   expect(summarizeBody(text)).toBeTruthy();
 });
 
-test("OCR event text only creates private review candidates", () => {
+test("OCR event text creates structured candidates for automatic validation", () => {
   const notice = parseServerSource("campus-events", `<li><a href="../info/1061/5432.htm"><span>04</span><span>2026.09</span>学术讲座及校园活动文化预告（9月7日-9月20日）</a></li>`)[0];
   const candidates = extractEventCandidatesFromOcr("人工智能与学术规范讲座\n时间：9月12日 19:00-20:30\n地点：望江校区文理图书馆\n主办：四川大学图书馆", notice, "https://pe.scu.edu.cn/a.png");
   expect(candidates).toHaveLength(1);

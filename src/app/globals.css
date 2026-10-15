@@ -622,6 +622,8 @@ dialog::backdrop {
 .timeline-item:hover {
   background: #fdfcfc;
 }
+.featured-list { padding: 8px 0 8px 24px; }
+.featured-reason { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #ead4da; border-radius: 999px; background: #faf1f4; padding: 2px 7px; color: var(--brand); font-weight: 650; }
 .timeline-item + .timeline-item {
   border-top: 1px solid #f0eef0;
 }
@@ -1343,7 +1345,7 @@ dialog::backdrop {
     z-index: 50;
     display: grid;
     height: calc(66px + env(safe-area-inset-bottom));
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     border-top: 1px solid #dfdcde;
     background: #fffffff7;
     padding-bottom: env(safe-area-inset-bottom);

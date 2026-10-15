@@ -7,7 +7,7 @@ import { siteOrigin } from '@/lib/site-origin';
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin()),
   title: { default: "万事屋｜个人信息小站", template: "%s｜万事屋" },
-  description: "面向四川大学学生的个人信息小站，整理校园公开通知、近期截止、热门排行与常用网站。",
+  description: "面向四川大学学生的个人信息小站，提供精选、全部动态、热点榜、校园活动与常用网站。",
   applicationName: "万事屋",
   openGraph: { title: "万事屋｜个人信息小站", description: "个人整理的校园公开通知、近期截止和常用网站，一处快速找到。", type: "website", locale: "zh_CN" },
   twitter: { card: "summary_large_image", title: "万事屋｜个人信息小站", description: "个人整理的校园公开通知、近期截止和常用网站，一处快速找到。" },

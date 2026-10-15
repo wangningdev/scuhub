@@ -19,7 +19,7 @@ assert(feed.sources.some(source => source.id === "gs"), "Graduate school source 
 assert(feed.sources.some(source => source.id === "tuanwei"), "Youth league source missing");
 console.log(JSON.stringify({ database: feed.source, posts: feed.posts.length, sources: feed.sources.length }));
 let home;
-for (const route of ["/", "/timeline", "/sites", "/news", "/ranking", "/sections", "/favorites"]) {
+for (const route of ["/", "/featured", "/timeline", "/events", "/sites", "/news", "/ranking", "/sections", "/favorites"]) {
   const response = await request(route);
   assert.equal(response.status, 200, `Page failed: ${route}`);
   const html = await response.text();
@@ -28,6 +28,10 @@ for (const route of ["/", "/timeline", "/sites", "/news", "/ranking", "/sections
   const title = html.match(/<title>(.*?)<\/title>/)?.[1] ?? "";
   assert(!/川大24H|官方/.test(title), `Old brand remains: ${route}`);
   assert(!/"digest":"[0-9]+"/.test(html), `Server rendering error: ${route}`);
+  const expectedHeading = { "/": "精选", "/featured": "精选", "/timeline": "全部动态", "/ranking": "热点榜", "/events": "校园活动" }[route];
+  if (expectedHeading) assert(html.includes(`<h1>${expectedHeading}</h1>`), `Heading failed: ${route}`);
+  for (const label of ["精选", "全部动态", "分板块", "热点榜", "校园网站", "我的收藏"]) assert(html.includes(`>${label}</span>`), `Navigation missing: ${label}`);
+  assert(!html.includes("暂无已审核"), "Manual activity review text remains");
   if (route === "/sections") {
     assert(html.includes("分板块浏览"), "Sections page heading missing");
     assert((html.match(/class="section-column"/g) ?? []).length >= 5, "Sections content missing");
@@ -57,3 +61,7 @@ for (const [query, heading] of [["?category=%25", "分板块浏览"], ["?categor
   assert(html.includes(`<h1>${heading}</h1>`), `Section query heading failed: ${query}`);
 }
 console.log("section_query_edges_ok");
+assert.equal((await request("/api/admin/review", { method: "PATCH" })).status, 410);
+assert.equal((await request("/api/admin/session", { method: "POST" })).status, 410);
+assert.equal((await (await request("/api/admin/review")).json()).mode, "automatic");
+console.log("automatic_policy_ok");

@@ -20,7 +20,7 @@ test("anonymous role cannot execute privileged functions",async()=>{
   expect((await db.query<{allowed:boolean}>("select has_table_privilege('anon','public.event_candidates','select') as allowed")).rows[0].allowed).toBe(false);
   expect((await db.query<{allowed:boolean}>("select has_function_privilege('anon','public.review_deadline(uuid,text,timestamptz,text)','execute') as allowed")).rows[0].allowed).toBe(false);
 });
-test("deadline and event candidates require explicit review before publication",async()=>{
+test("candidate staging stays private until service-side validated publication",async()=>{
   const token=(await db.query<{token:string}>("select public.acquire_crawl('health') as token")).rows[0].token;
   const record={title:"关于大学生医保缴费的通知",url:"https://xyy.scu.edu.cn/info/1093/2999.htm",published_at:"2026-09-08T00:00:00+08:00",published_precision:"date",fingerprint:"1".repeat(64),deadline_at:"2026-09-20T23:59:00+08:00",deadline_text:"9月20日截止",deadline_confidence:0.9,category:"校园办事",audience:["undergraduate","graduate"],campus:["all"],content_kind:"notice",topics:["医保健康"]};
   await db.query("select public.finish_crawl_v2('health',$1,$2::jsonb,null,true)",[token,JSON.stringify([record])]);
