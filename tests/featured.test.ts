@@ -1,9 +1,27 @@
 import { expect, test } from "vitest";
-import { selectFeaturedPosts, monthlyEvents } from "@/lib/featured";
+import { selectFeaturedPosts, monthlyEvents, selectUpcomingDeadlines } from "@/lib/featured";
 import { posts } from "@/data/posts";
 
 const now = Date.parse("2026-10-15T12:00:00+08:00");
 const base = { ...posts[0], publishedAt: "2026-10-14T09:00:00+08:00", deadlineAt: undefined, deadlineStatus: null, audience: ["all"] as typeof posts[0]["audience"] };
+
+test("featured keeps publication order even when an older item is more urgent", () => {
+  const result = selectFeaturedPosts([
+    { ...base, id: "older", title: "医保缴费通知", publishedAt: "2026-10-12T09:00:00+08:00", deadlineAt: "2026-10-16T18:00:00+08:00", deadlineStatus: "confirmed" },
+    { ...base, id: "newer", title: "关于最美课堂笔记大赛的通知", publishedAt: "2026-10-15T09:00:00+08:00", deadlineAt: "2026-10-29T18:00:00+08:00", deadlineStatus: "confirmed" },
+  ], now);
+  expect(result.map(({ post }) => post.id)).toEqual(["newer", "older"]);
+});
+
+test("the deadline panel sorts actual upcoming student notices and omits unconfirmed, expired and distant dates", () => {
+  const notice = { ...base, contentKind: "notice" as const, deadlineStatus: "confirmed" as const, deadlineAt: "2026-10-29T18:00:00+08:00" };
+  expect(selectUpcomingDeadlines([
+    { ...notice, id: "later" }, { ...notice, id: "soon", deadlineAt: "2026-10-16T12:00:00+08:00" },
+    { ...notice, id: "expired", deadlineAt: "2026-10-15T12:00:00+08:00" },
+    { ...notice, id: "pending", deadlineStatus: "pending" }, { ...notice, id: "far", deadlineAt: "2026-11-01T00:00:00+08:00" },
+    { ...notice, id: "event", contentKind: "event" }, { ...notice, id: "future", publishedAt: "2026-10-16T00:00:00+08:00" },
+  ], now).map((post) => post.id)).toEqual(["soon", "later"]);
+});
 
 test("featured prioritizes actionable student reminders and excludes expired and staff notices", () => {
   const result = selectFeaturedPosts([

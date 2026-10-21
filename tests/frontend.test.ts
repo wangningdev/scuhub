@@ -8,10 +8,16 @@ import {
   upcomingPosts,
   exactSiteMatches,
   formatDate,
+  formatDeadline,
 } from "@/lib/frontend";
 import { posts } from "@/data/posts";
 import { sites } from "@/data/sites";
 describe("frontend state and filtering", () => {
+  it("keeps calendar-day counts and the precision actually present in the official deadline", () => {
+    expect(deadlineLabel("2026-10-29T18:00:00+08:00", Date.parse("2026-10-15T23:45:00+08:00"))).toBe("还剩 14 天");
+    expect(formatDeadline({ deadlineAt: "2026-10-18T23:59:59+08:00", deadlineText: "学生须于10月18日前提交申请" }, false)).toBe("10/18");
+    expect(formatDeadline({ deadlineAt: "2026-10-29T18:00:00+08:00", deadlineText: "10月29日18：00前报送作品" }, false)).toBe("10/29 18:00");
+  });
   it("marks a passed cutoff as expired even on the same Shanghai calendar date", () => {
     expect(deadlineLabel("2026-10-15T12:00:00+08:00", Date.parse("2026-10-15T13:00:00+08:00"))).toBe("已截止");
     expect(deadlineLabel("2026-10-15T18:00:00+08:00", Date.parse("2026-10-15T13:00:00+08:00"))).toBe("今天截止");

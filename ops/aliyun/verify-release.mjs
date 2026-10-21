@@ -31,6 +31,7 @@ for (const route of ["/", "/featured", "/timeline", "/events", "/sites", "/news"
   assert(!/"digest":"[0-9]+"/.test(html), `Server rendering error: ${route}`);
   const expectedHeading = { "/": "精选", "/featured": "精选", "/timeline": "全部动态", "/ranking": "热点榜", "/events": "校园活动" }[route];
   if (expectedHeading) assert(html.includes(`<h1>${expectedHeading}</h1>`), `Heading failed: ${route}`);
+  if (route === "/" || route === "/featured") assert(html.includes('aria-label="即将截止的学生事项"'), "Featured deadline panel missing");
   for (const label of ["精选", "全部动态", "分板块", "热点榜", "校园网站", "我的收藏"]) assert(html.includes(`>${label}</span>`), `Navigation missing: ${label}`);
   assert(!html.includes("暂无已审核"), "Manual activity review text remains");
   if (route === "/sections") {

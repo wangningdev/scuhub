@@ -1,4 +1,5 @@
 import type { Post } from "@/types";
+import { daysUntil } from "@/lib/frontend";
 
 export interface FeaturedPost { post: Post; reason: string; score: number; }
 const day = 86_400_000;
@@ -6,7 +7,7 @@ const day = 86_400_000;
 /** Select actionable student information; popularity alone does not imply importance. */
 export function selectFeaturedPosts(posts: Post[], now: number): FeaturedPost[] {
   return posts.flatMap<FeaturedPost>((post) => {
-    if (post.status !== "published" || Date.parse(post.publishedAt) > now) return [];
+    if (post.status !== "published" || !Number.isFinite(Date.parse(post.publishedAt)) || Date.parse(post.publishedAt) > now) return [];
     const title = post.title;
     if (/采购|招标|教职工|教师招聘|师资|教学改革|教改|导师遴选|岗位聘任|人事招聘/.test(title)) return [];
     const cutoff = post.deadlineStatus === "confirmed" && post.deadlineAt ? Date.parse(post.deadlineAt) : NaN;
@@ -30,7 +31,15 @@ export function selectFeaturedPosts(posts: Post[], now: number): FeaturedPost[] 
     if (Number.isFinite(cutoff) && cutoff <= now + 7 * day) { score += 30; reason = "临近截止"; }
     if (age <= 3 * day) score += 8;
     return [{ post, reason, score }];
-  }).sort((a, b) => b.score - a.score || Date.parse(b.post.publishedAt) - Date.parse(a.post.publishedAt)).slice(0, 24);
+  }).sort((a, b) => Date.parse(b.post.publishedAt) - Date.parse(a.post.publishedAt) || a.post.id.localeCompare(b.post.id)).slice(0, 24);
+}
+
+export function selectUpcomingDeadlines(posts: Post[], now: number) {
+  return posts.filter((post) => post.status === "published" && post.contentKind !== "event"
+    && Number.isFinite(Date.parse(post.publishedAt)) && Date.parse(post.publishedAt) <= now
+    && post.deadlineStatus === "confirmed" && post.deadlineAt
+    && Date.parse(post.deadlineAt) > now && daysUntil(post.deadlineAt, now) <= 14)
+    .sort((a, b) => Date.parse(a.deadlineAt!) - Date.parse(b.deadlineAt!) || Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }
 
 export function monthlyEvents(posts: Post[], now: number) {

@@ -302,8 +302,20 @@ export function extractHtmlBody(html: string) {
     const candidate = $(selector).filter((_, element) => $(element).text().replace(/[\s\u00a0]+/g, " ").trim().length >= 25).first();
     if (candidate.length) { root = candidate; break; }
   }
-  if (!root.length) return "";
+  if (!root.length) {
+    // The library renders a JSON article through Vue. Read the literal data as
+    // JSON; never execute page scripts or use surrounding navigation as text.
+    const literal = html.match(/^\s*data:\s*(\{[^\r\n]*\})\s*,?\s*$/m)?.[1];
+    if (literal) {
+      try {
+        const article = JSON.parse(literal) as { engineInstanceId?: number; title?: string; content?: string };
+        if (Number.isSafeInteger(article.engineInstanceId) && typeof article.title === "string" && typeof article.content === "string") return extractHtmlBody(`<article>${article.content}</article>`);
+      } catch { /* A non-JSON script object is not official article evidence. */ }
+    }
+    return "";
+  }
   root.find("script,style,.attachment,.attachments,.fj,.file-list").remove();
+  root.find("p,div,br,tr,li").prepend(" ").append(" ");
   return root.text()
     .replace(/<!--[^]*?-->/g, " ")
     .replace(/[\s\u00a0]+/g, " ")
@@ -334,6 +346,11 @@ async function fetchWithPolicy(url: string, expectedOrigin: string, expectedKind
     if (length > 1_500_000) { await response.body?.cancel(); throw new Error("source_too_large"); }
     const content = await response.text();
     if (content.length > 1_500_000) throw new Error("source_too_large");
+    if (expectedKind === "html" && response.status === 202 && /<script\b/i.test(content)) {
+      const $ = load(content);
+      $("script,style,noscript").remove();
+      if (!$("body").text().trim()) throw new Error("source_access_verification");
+    }
     return content;
   }
   throw new Error("too_many_redirects");
@@ -435,7 +452,8 @@ export async function fetchServerSource(id: ServerSourceId) {
       lastCode = error instanceof DOMException && error.name === "TimeoutError" ? "source_timeout" : error instanceof Error && /^[a-z_]+(?:\d+)?$/.test(error.message) ? error.message : "source_unavailable";
       // An access restriction cannot be resolved by immediately repeating the
       // same request. Timeout and rate-limit responses remain retryable.
-      if (/^source_http_4\d{2}$/.test(lastCode) && lastCode !== "source_http_408" && lastCode !== "source_http_429") break;
+      if (lastCode === "source_access_verification" || (/^source_http_4\d{2}$/.test(lastCode) && lastCode !== "source_http_408" && lastCode !== "source_http_429")) break;
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 500 * (2 ** attempt)));
     }
   }
   throw new Error(lastCode);
@@ -475,7 +493,7 @@ async function enrichNotice(id: ServerSourceId, notice: ServerNotice, recognizeE
       sourceViewCount = await fetchVisibleViewCount(detailHtml, notice.url);
       if (id === "campus-events" && recognizeEvents) eventCandidates = await recognizeCampusEventImages(detailHtml, effectiveNotice);
     }
-    const deadline = structuredDeadline ?? extractDeadline(body, effectiveNotice.published_at);
+    const deadline = structuredDeadline ?? extractDeadline(body, effectiveNotice.published_at, effectiveNotice.title);
     const config = serverSourceConfig[id];
     const category = classifyPost(effectiveNotice.title, config.defaultCategory);
     const audience = inferAudience(`${effectiveNotice.title} ${body.slice(0, 1000)}`, config.defaultAudience);
@@ -486,7 +504,7 @@ async function enrichNotice(id: ServerSourceId, notice: ServerNotice, recognizeE
     const titleTopics = inferTopics(effectiveNotice.title);
     const topics = titleTopics;
     return {
-      notice: { ...effectiveNotice, category, audience, campus, topics, content_kind: "notice" as const, summary, deadline_checked: true,
+      notice: { ...effectiveNotice, category, audience, campus, topics, content_kind: "notice" as const, summary, deadline_checked: !!body.trim() || !!structuredDeadline,
         ...(sourceViewCount == null ? {} : { source_view_count: sourceViewCount }),
         ...(deadline ? { deadline_at: deadline.deadlineAt, deadline_text: deadline.deadlineText, deadline_confidence: deadline.confidence } : {}) },
       eventCandidates,

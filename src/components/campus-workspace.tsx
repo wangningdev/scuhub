@@ -30,11 +30,12 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sources as sourceCatalog } from "@/data/sources";
 import { topicCatalog } from "@/lib/taxonomy";
-import { monthlyEvents, selectFeaturedPosts } from "@/lib/featured";
+import { monthlyEvents, selectFeaturedPosts, selectUpcomingDeadlines } from "@/lib/featured";
 import {
   deadlineLabel,
   exactSiteMatches,
   formatDate,
+  formatDeadline,
   matchFilters,
   searchPosts,
   searchSites,
@@ -118,7 +119,7 @@ function recordPostClick(post: Post) {
 
 function PostDeadline({ post, now }: { post: Post; now: number }) {
   if (post.deadlineStatus !== "confirmed" || !post.deadlineAt || !Number.isFinite(Date.parse(post.deadlineAt))) return null;
-  return <span className="post-deadline" title={`截止时间：${formatDate(post.deadlineAt, true)}`}><CalendarClock size={13} aria-hidden="true" />{deadlineLabel(post.deadlineAt, now)}</span>;
+  return <span className="post-deadline" title={`截止时间：${formatDeadline(post)}`}><CalendarClock size={13} aria-hidden="true" />{deadlineLabel(post.deadlineAt, now)}</span>;
 }
 
 function PostItem({
@@ -184,6 +185,7 @@ function Timeline({
   onToggleFavorite,
   emptyTitle,
   emptyDetail,
+  featuredReasons,
 }: {
   posts: Post[];
   now: number;
@@ -191,6 +193,7 @@ function Timeline({
   onToggleFavorite?: (id: string) => void;
   emptyTitle?: string;
   emptyDetail?: string;
+  featuredReasons?: Record<string, string>;
 }) {
   const groups = useMemo(() => {
     const map = new Map<string, Post[]>();
@@ -210,6 +213,7 @@ function Timeline({
             key={post.id}
             post={post}
             now={now}
+            featuredReason={featuredReasons?.[post.id]}
             isFavorite={favoritePostIds.includes(post.id)}
             onToggleFavorite={onToggleFavorite ? () => onToggleFavorite(post.id) : undefined}
           />
@@ -221,6 +225,14 @@ function Timeline({
 
 function EmptyState({ title, detail }: { title: string; detail: string }) {
   return <div className="workspace-empty"><CircleAlert size={27} /><strong>{title}</strong><p>{detail}</p></div>;
+}
+
+function UpcomingDeadlinePanel({ posts, now }: { posts: Post[]; now: number }) {
+  const [expanded, setExpanded] = useState(false);
+  return <section className="upcoming-deadlines" aria-label="即将截止的学生事项">
+    <header><h2><span aria-hidden="true" />即将截止</h2><div><small>未来 14 天 · 按截止时间排序</small>{posts.length > 5 && <button onClick={() => setExpanded((value) => !value)}>{expanded ? "收起" : `查看全部 ${posts.length} 条`}<ChevronRight size={14} /></button>}</div></header>
+    {posts.length ? <ol>{(expanded ? posts : posts.slice(0, 5)).map((post, index) => <li key={post.id}><a href={post.url} target="_blank" rel="noopener noreferrer" onClick={() => recordPostClick(post)}><span className="upcoming-index">{index + 1}</span><span className="upcoming-title"><strong>{post.title}</strong><small>{post.source}</small></span><span className={`upcoming-countdown${Date.parse(post.deadlineAt!) - now <= 3 * 86400000 ? " urgent" : ""}`}><b>{deadlineLabel(post.deadlineAt!, now)}</b><time dateTime={post.deadlineAt} title={formatDeadline(post)}>{formatDeadline(post, false)} 截止</time></span><ExternalLink className="upcoming-open" size={14} aria-hidden="true" /></a></li>)}</ol> : <p className="upcoming-empty">未来 14 天暂无已明确学生办理期限的通知。</p>}
+  </section>;
 }
 
 function SiteCard({ site, favorite, onFavorite, onReport, onCapability }: { site: Site; favorite: boolean; onFavorite: () => void; onReport: () => void; onCapability: (value: string) => void }) {
@@ -299,16 +311,17 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
     [allSites, preferences, workspacePreferences, siteCategory, siteQuery, siteCapability]);
   const favoritePosts = useMemo(() => feed.posts.filter((post) => post.status === "published" && (preferences.favoritePostIds ?? []).includes(post.id)), [feed.posts, preferences.favoritePostIds]);
   const favoriteSites = useMemo(() => allSites.filter((site) => preferences.favoriteSiteIds.includes(site.id)), [allSites, preferences.favoriteSiteIds]);
-  const timelinePosts = filteredPosts
+  const scopedPosts = filteredPosts
     .filter((post) => timelineCategory === "全部" || post.category === timelineCategory)
     .filter((post) => contentFilter === "all" || post.contentKind === contentFilter)
     .filter((post) => sourceFilter === "all" || post.sourceId === sourceFilter)
-    .filter((post) => !topicFilter || post.topics.includes(topicFilter))
-    .filter((post) => timeRange === "all" || Date.parse(post.publishedAt) >= now - Number(timeRange) * 86400000);
+    .filter((post) => !topicFilter || post.topics.includes(topicFilter));
+  const timelinePosts = scopedPosts.filter((post) => timeRange === "all" || Date.parse(post.publishedAt) >= now - Number(timeRange) * 86400000);
   const rankedPosts = filteredPosts.filter((post) => rankingCategory === "全部" || post.category === rankingCategory).filter((post) => Date.parse(post.publishedAt) >= now - 7 * 86400000 && post.sourceViewCount != null).sort((a, b) => (b.sourceViewCount ?? 0) - (a.sourceViewCount ?? 0) || Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, 20);
   const allMonthlyEvents = monthlyEvents(filteredPosts, now);
   const upcomingEvents = allMonthlyEvents.slice(0, 4);
   const featuredPosts = selectFeaturedPosts(timelinePosts, now);
+  const upcomingDeadlines = selectUpcomingDeadlines(scopedPosts, now);
   const availableTopics = useMemo(() => topicCatalog.filter((topic) =>
     (timelineCategory === "全部" || topic.category === timelineCategory) &&
     filteredPosts.some((post) => post.topics.includes(topic.label))
@@ -485,10 +498,11 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
       <main className="workspace-main">
         {currentView === "feedback" && <FeedbackForm />}
         {(currentView === "timeline" || currentView === "featured") && <>
-          <div className="view-heading"><div><span className="heading-kicker">{currentView === "featured" ? "FEATURED" : "ALL UPDATES"}</span><h1>{currentView === "featured" ? "精选" : "全部动态"}</h1><p>{currentView === "featured" ? "优先关注临近截止、学习安排、奖助办事和重要校园动态。" : "按发布时间梳理适合你的公开通知与活动，摘要来自官网正文。"}</p></div><span>{currentView === "featured" ? featuredPosts.length : timelinePosts.length} 条{currentView === "featured" ? "精选动态" : "筛选结果"}</span></div>
+          <div className="view-heading"><div><span className="heading-kicker">{currentView === "featured" ? "FEATURED" : "ALL UPDATES"}</span><h1>{currentView === "featured" ? "精选" : "全部动态"}</h1><p>{currentView === "featured" ? "按发布时间查看值得关注的校园信息，即将截止的事项集中放在顶部。" : "按发布时间梳理适合你的公开通知与活动，摘要来自官网正文。"}</p></div><span>{currentView === "featured" ? featuredPosts.length : timelinePosts.length} 条{currentView === "featured" ? "精选动态" : "筛选结果"}</span></div>
           <div className="workspace-filter-bar" aria-label="通知筛选"><Filter size={16} /><select aria-label="类别" value={timelineCategory} onChange={(event) => setTimelineCategory(event.target.value as Category | "全部")}><option>全部</option>{sectionCategories.map((category) => <option key={category} value={category}>{sectionLabels[category]}</option>)}</select><select aria-label="内容类型" value={contentFilter} onChange={(event) => setContentFilter(event.target.value as ContentFilter)}><option value="all">通知与活动</option><option value="notice">只看通知</option><option value="event">只看活动</option></select><select aria-label="来源" value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}><option value="all">全部来源</option>{availableSources.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select><select aria-label="发布时间" value={timeRange} onChange={(event) => setTimeRange(event.target.value as TimeRange)}><option value="7">近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option><option value="all">全部时间</option></select></div>
           {availableTopics.length > 0 && <div className="topic-filter-row"><Tag size={15} /><button className={!topicFilter ? "selected" : ""} onClick={() => setTopicFilter("")}>全部主题</button>{availableTopics.map((topic) => <button className={topicFilter === topic ? "selected" : ""} key={topic} onClick={() => setTopicFilter(topic)}>{topic}</button>)}</div>}
-          <div className="timeline-layout"><section className="timeline-panel">{currentView === "featured" ? featuredPosts.length ? <div className="featured-list">{featuredPosts.map(({ post, reason }) => <PostItem key={post.id} post={post} now={now} featuredReason={reason} isFavorite={(preferences.favoritePostIds ?? []).includes(post.id)} onToggleFavorite={() => toggleFavoritePost(post.id)} />)}</div> : <EmptyState title="暂无符合条件的精选动态" detail="可调整筛选，或前往全部动态查看校园通知与活动。" /> : <Timeline posts={timelinePosts} now={now} favoritePostIds={preferences.favoritePostIds ?? []} onToggleFavorite={toggleFavoritePost} />}</section><aside className="workspace-rail">
+          {currentView === "featured" && <UpcomingDeadlinePanel posts={upcomingDeadlines} now={now} />}
+          <div className="timeline-layout"><section className="timeline-panel">{currentView === "featured" ? <Timeline posts={featuredPosts.map(({ post }) => post)} featuredReasons={Object.fromEntries(featuredPosts.map(({ post, reason }) => [post.id, reason]))} now={now} favoritePostIds={preferences.favoritePostIds ?? []} onToggleFavorite={toggleFavoritePost} emptyTitle="暂无符合条件的精选动态" emptyDetail="可调整筛选，或前往全部动态查看校园通知与活动。" /> : <Timeline posts={timelinePosts} now={now} favoritePostIds={preferences.favoritePostIds ?? []} onToggleFavorite={toggleFavoritePost} />}</section><aside className="workspace-rail">
             <section><header><h2><CalendarDays size={17} />本月活动</h2><Link href="/events" onClick={(e) => { if (!e.metaKey && !e.ctrlKey && e.button === 0) { e.preventDefault(); setCurrentView("events"); setActiveCategory(undefined); window.history.pushState({}, "", "/events"); } }}>查看全部</Link></header>{upcomingEvents.length ? upcomingEvents.map((post) => <a className="rail-deadline" key={post.id} href={post.url} target="_blank" rel="noopener noreferrer" onClick={() => recordPostClick(post)}><strong>{formatDate(post.eventStartAt!, true)}{post.eventEndAt && Date.parse(post.eventStartAt!) < now && Date.parse(post.eventEndAt) >= now ? " · 进行中" : ""}</strong><span>{post.title}</span><small>{post.eventLocation || post.eventOrganizer || post.source}</small></a>) : <p className="rail-empty">本月暂无可展示的活动</p>}</section>
             <section><header><h2><Flame size={17} />热点榜</h2><Link href="/ranking" onClick={(e) => { if (!e.metaKey && !e.ctrlKey && e.button === 0) { e.preventDefault(); setCurrentView("ranking"); window.history.pushState({}, "", "/ranking"); } }}>Top 20</Link></header>{rankedPosts.slice(0, 5).length ? rankedPosts.slice(0, 5).map((post, index) => <a className="rail-rank" key={post.id} href={post.url} target="_blank" rel="noopener noreferrer" onClick={() => recordPostClick(post)}><b>{index + 1}</b><span>{post.title}<small>官网浏览 {post.sourceViewCount} 次</small></span></a>) : <p className="rail-empty">近 7 天暂无公开浏览量</p>}</section>
           </aside></div>

@@ -287,3 +287,23 @@ test("featured, all updates and monthly events share navigation, history and fav
   fireEvent(window, new PopStateEvent("popstate"));
   expect(screen.getByRole("heading", { name: "精选" })).toBeTruthy();
 });
+
+test("featured is a publication timeline with a separate deadline panel for student actions", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", onboardingComplete: true }));
+  const base = { ...posts[0], audience: ["all"] as typeof posts[0]["audience"], contentKind: "notice" as const, deadlineStatus: "confirmed" as const };
+  const items = [
+    { ...base, id: "old-soon", title: "医保缴费通知", publishedAt: "2026-08-01T08:00:00+08:00", deadlineAt: "2026-10-16T18:00:00+08:00" },
+    { ...base, id: "new", title: "最美课堂笔记大赛", publishedAt: "2026-10-15T09:00:00+08:00", deadlineAt: "2026-10-29T18:00:00+08:00" },
+    { ...base, id: "older", title: "助学金学生申请通知", publishedAt: "2026-10-12T08:00:00+08:00", deadlineAt: "2026-10-18T18:00:00+08:00" },
+  ];
+  render(<PreferencesProvider><CampusWorkspace view="featured" allSites={sites} initialFeed={{ posts: items, sources: [], lastUpdatedAt: items[1].publishedAt, source: "cache", rankingAvailable: false, nowIso: "2026-10-15T12:00:00+08:00" }} /></PreferencesProvider>);
+  const panel = await screen.findByRole("region", { name: "即将截止的学生事项" });
+  const reminders = within(panel).getAllByRole("link");
+  expect(reminders.map((link) => link.textContent)).toEqual([
+    expect.stringContaining("医保缴费通知"), expect.stringContaining("助学金学生申请通知"), expect.stringContaining("最美课堂笔记大赛"),
+  ]);
+  expect(within(panel).getByText("还剩 14 天")).toBeTruthy();
+  const headings = screen.getAllByRole("heading", { level: 3 });
+  expect(headings.map((heading) => heading.textContent)).toEqual([expect.stringContaining("最美课堂笔记大赛"), expect.stringContaining("助学金学生申请通知")]);
+});

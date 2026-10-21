@@ -35,9 +35,27 @@ test.each(["2026-02-30T02:59:00.000Z", "not a timestamp", "2026-10-14"])("browse
   expect(() => prepareBrowserSourceImport(snapshot(undefined, capturedAt), now)).toThrow("browser_snapshot_invalid_time");
 });
 
-test("browser snapshot imports accept only the two explicitly supported sources", () => {
-  expect(() => prepareBrowserSourceImport(snapshot([{ ...source(), id: "career" }]), now)).toThrow("browser_snapshot_invalid_source");
+test("browser snapshot imports accept only the explicitly supported sources", () => {
+  expect(() => prepareBrowserSourceImport(snapshot([{ ...source(), id: "jwc" }]), now)).toThrow("browser_snapshot_invalid_source");
   expect(() => prepareBrowserSourceImport(snapshot([source(), source()]), now)).toThrow("browser_snapshot_duplicate_source");
+});
+
+test("career browser snapshots require a matching official detail and publication date", () => {
+  const careerUrl = "https://jy.scu.edu.cn/index/index/newsdetail.html?data=MQ";
+  const listHtml = `<ul><li><a href="${careerUrl}">2026-10-10 四川大学秋季双选会报名通知</a></li></ul>`;
+  const html = '<div class="news-content-tit">发布日期：2026-10-10</div><article>请有意参加秋季双选会的同学按官网要求完成报名，并认真核对活动安排和参加条件。</article>';
+  const result = prepareBrowserSourceImport(snapshot([{ id: "career", listHtml, details: [{ url: careerUrl, html }] }]), now);
+  expect(result.sources[0].notices[0]).toMatchObject({ url: careerUrl, published_at: "2026-10-09T16:00:00.000Z", category: "就业实习" });
+});
+
+test.each([
+  "https://evil.example/index/index/newsdetail.html?data=MQ",
+  "https://jy.scu.edu.cn/index/index/newsdetail.html?data=MQ&redirect=evil",
+  "https://jy.scu.edu.cn/index/index/newsdetail.html?data=MQ&data=Mg",
+  "https://jy.scu.edu.cn/index/index/newsdetail.html?data=MQ#content",
+])("career browser snapshots reject noncanonical details: %s", (careerUrl) => {
+  const listHtml = '<ul><li><a href="/index/index/newsdetail.html?data=MQ">2026-10-10 四川大学秋季双选会报名通知</a></li></ul>';
+  expect(() => prepareBrowserSourceImport(snapshot([{ id: "career", listHtml, details: [{ url: careerUrl, html: detail() }] }]), now)).toThrow("browser_source_no_valid_notices_career");
 });
 
 test("an article missing its matching official detail is skipped while valid articles remain", () => {

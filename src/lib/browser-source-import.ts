@@ -2,7 +2,7 @@ import { extractHtmlBody, parseOfficialPublication, parseServerSource, serverSou
 import { classifyPost, inferAudience, inferCampus, inferTopics } from "./crawler/classify";
 import { extractDeadline } from "./crawler/deadline";
 
-export type BrowserSourceId = "gs" | "tuanwei";
+export type BrowserSourceId = "gs" | "tuanwei" | "career";
 
 export interface PreparedBrowserSnapshot {
   capturedAt: string;
@@ -16,11 +16,16 @@ function record(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 }
 
-function officialDetailUrl(value: unknown, origin: string) {
+function officialDetailUrl(value: unknown, origin: string, id: BrowserSourceId) {
   if (typeof value !== "string") return undefined;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && url.origin === origin && !url.username && !url.password && !url.hash && !url.search && /^\/info\/\d+\/\d+\.htm$/.test(url.pathname) ? url.href : undefined;
+    if (url.protocol !== "https:" || url.origin !== origin || url.username || url.password || url.hash) return undefined;
+    if (id === "career") {
+      const keys = [...url.searchParams.keys()];
+      return url.pathname === "/index/index/newsdetail.html" && keys.length === 1 && keys[0] === "data" && /^[A-Za-z0-9_+/=-]{1,256}$/.test(url.searchParams.get("data") ?? "") ? url.href : undefined;
+    }
+    return !url.search && /^\/info\/\d+\/\d+\.htm$/.test(url.pathname) ? url.href : undefined;
   } catch {
     return undefined;
   }
@@ -35,11 +40,11 @@ export function prepareBrowserSourceImport(value: unknown, now = new Date()): Pr
   if (!Number.isFinite(capturedTime.getTime()) || capturedTime.toISOString().replace(".000Z", "Z") !== capturedAt.replace(".000Z", "Z")) throw new Error("browser_snapshot_invalid_time");
   const age = now.getTime() - capturedTime.getTime();
   if (!Number.isFinite(age) || age < 0 || age >= maximumSnapshotAge) throw new Error("browser_snapshot_expired");
-  if (!Array.isArray(snapshot?.sources) || snapshot.sources.length < 1 || snapshot.sources.length > 2) throw new Error("browser_snapshot_invalid_sources");
+  if (!Array.isArray(snapshot?.sources) || snapshot.sources.length < 1 || snapshot.sources.length > 3) throw new Error("browser_snapshot_invalid_sources");
   const seenSources = new Set<BrowserSourceId>();
   const prepared = snapshot.sources.map<PreparedBrowserSnapshot["sources"][number]>((input) => {
     const source = record(input);
-    if (source?.id !== "gs" && source?.id !== "tuanwei") throw new Error("browser_snapshot_invalid_source");
+    if (source?.id !== "gs" && source?.id !== "tuanwei" && source?.id !== "career") throw new Error("browser_snapshot_invalid_source");
     const id = source.id;
     if (seenSources.has(id)) throw new Error("browser_snapshot_duplicate_source");
     seenSources.add(id);
@@ -50,7 +55,7 @@ export function prepareBrowserSourceImport(value: unknown, now = new Date()): Pr
     const duplicateUrls = new Set<string>();
     for (const inputDetail of source.details) {
       const detail = record(inputDetail);
-      const url = officialDetailUrl(detail?.url, origin);
+      const url = officialDetailUrl(detail?.url, origin, id);
       if (!url || typeof detail?.html !== "string" || detail.html.length > maximumHtmlLength) continue;
       if (details.has(url) || duplicateUrls.has(url)) {
         details.delete(url);
@@ -67,14 +72,14 @@ export function prepareBrowserSourceImport(value: unknown, now = new Date()): Pr
     }
     const notices: ServerNotice[] = [];
     for (const notice of discovered) {
-      const url = officialDetailUrl(notice.url, origin);
+      const url = officialDetailUrl(notice.url, origin, id);
       const html = url && details.get(url);
       if (!html) continue;
       const publication = parseOfficialPublication(id, html);
       if (!publication || Date.parse(publication.publishedAt) > capturedTime.getTime()) continue;
       const body = extractHtmlBody(html);
       if (body.length < 25) continue;
-      const deadline = extractDeadline(body, publication.publishedAt);
+      const deadline = extractDeadline(body, publication.publishedAt, notice.title);
       notices.push({
         ...notice,
         published_at: publication.publishedAt,

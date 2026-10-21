@@ -127,7 +127,7 @@ export function upcomingPosts(posts: Post[], now: number) {
     )
     .sort((a, b) => Date.parse(a.deadlineAt!) - Date.parse(b.deadlineAt!));
 }
-export function formatDate(value: string | number, detailed = false) {
+export function formatDate(value: string | number, detailed = false, includeYear = true) {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "时间待更新";
   return new Intl.DateTimeFormat("zh-CN", {
@@ -136,7 +136,7 @@ export function formatDate(value: string | number, detailed = false) {
     day: "2-digit",
     ...(detailed
       ? ({
-          year: "numeric",
+          ...(includeYear ? { year: "numeric" } : {}),
           hour: "2-digit",
           minute: "2-digit",
           hour12: false,
@@ -149,6 +149,15 @@ export function daysUntil(value: string, now: number) {
     Math.floor((Date.parse(value) + 28800000) / 86400000) -
     Math.floor((now + 28800000) / 86400000)
   );
+}
+export function formatDeadline(post: Pick<Post, "deadlineAt" | "deadlineText">, includeYear = true) {
+  if (!post.deadlineAt) return "时间待更新";
+  const date = new Date(post.deadlineAt);
+  if (!Number.isFinite(date.getTime())) return "时间待更新";
+  const assumedDayEnd = date.getUTCHours() === 15 && date.getUTCMinutes() === 59 && date.getUTCSeconds() === 59;
+  const explicitSeconds = /(?:23[:：时点]59(?:[:：分]59)|T\d{2}:\d{2}:\d{2})/.test(post.deadlineText || "");
+  if (!assumedDayEnd || explicitSeconds) return formatDate(post.deadlineAt, true, includeYear);
+  return new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", ...(includeYear ? { year: "numeric" as const } : {}), month: "2-digit", day: "2-digit" }).format(date);
 }
 export function deadlineLabel(value: string, now: number) {
   if (Date.parse(value) <= now) return "已截止";

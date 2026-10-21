@@ -1,5 +1,17 @@
 import { expect, test, vi } from "vitest";
 import { extractEventCandidatesFromOcr, extractHtmlBody, fetchNoticeDeadline, fetchServerSource, parseOfficialPublication, parseServerSource, parseVisibleViewCounter, summarizeBody, enabledSourceIds, serverSourceConfig } from "@/lib/server-crawler";
+
+test("library Vue article JSON is read as content without running script code", () => {
+  const data = { engineInstanceId: 12827113, title: "培训报名", content: "<p>图书馆培训面向全校学生开放，请于2026年10月20日18时前完成报名。</p>" };
+  expect(extractHtmlBody(`<nav>无关截止时间11月1日</nav><script>new Vue({\ndata: ${JSON.stringify(data)},\nmethods: { alert() { throw Error('must not execute'); } }\n})</script>`)).toBe("图书馆培训面向全校学生开放，请于2026年10月20日18时前完成报名。");
+});
+
+test("an unreadable PDF or image body never authorizes clearing a stored deadline", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response('<article><iframe src="/notice.pdf"></iframe></article>', { headers: { "content-type": "text/html" } })));
+  try {
+    await expect(fetchNoticeDeadline("library-feed", { title: "公开通知", url: "https://lib.scu.edu.cn/engine2/d/1", published_at: "2026-10-01T00:00:00+08:00", published_precision: "date", fingerprint: "a".repeat(64) })).rejects.toThrow("deadline_source_unavailable");
+  } finally { vi.unstubAllGlobals(); }
+});
 import { sources } from "@/data/sources";
 
 const samples = {
@@ -194,7 +206,7 @@ test.each([
   }
 });
 
-test.each([408, 429, 503])("source collection recovers after a transient HTTP %i response", async (status) => {
+test.each([408, 429, 502, 503])("source collection recovers after a transient HTTP %i response", async (status) => {
   const content = "<html><body>Official notices</body></html>";
   const request = vi.spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(new Response("Temporarily unavailable", { status }))
@@ -207,7 +219,48 @@ test.each([408, 429, 503])("source collection recovers after a transient HTTP %i
   }
 });
 
-test.each([408, 429, 503])("source collection retains three attempts for persistent HTTP %i failures", async (status) => {
+test("youth-league verification response is an access restriction rather than a changed notice list", async () => {
+  const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(
+    '<html><body><script src="/access-check.js"></script></body></html>',
+    { status: 202, headers: { "Content-Type": "text/html" } },
+  ));
+  try {
+    await expect(fetchServerSource("tuanwei")).rejects.toThrow("source_access_verification");
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally { request.mockRestore(); }
+});
+
+test("a 202 response containing actual public content remains parseable", async () => {
+  const content = '<html><body><main>公开通知列表</main><script src="/site.js"></script></body></html>';
+  const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(content,
+    { status: 202, headers: { "Content-Type": "text/html" } },
+  ));
+  try {
+    await expect(fetchServerSource("tuanwei")).resolves.toBe(content);
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally { request.mockRestore(); }
+});
+
+test("transient failures wait before retrying instead of immediately repeating requests", async () => {
+  vi.useFakeTimers();
+  const content = "<html><body>Official notices</body></html>";
+  const request = vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(new Response("Bad gateway", { status: 502 }))
+    .mockResolvedValueOnce(new Response(content, { headers: { "Content-Type": "text/html" } }));
+  try {
+    const result = fetchServerSource("career");
+    await vi.advanceTimersByTimeAsync(499);
+    expect(request).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(result).resolves.toBe(content);
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    request.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+test.each([408, 429, 502, 503])("source collection retains three attempts for persistent HTTP %i failures", async (status) => {
   const request = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("Temporarily unavailable", { status }));
   try {
     await expect(fetchServerSource("career")).rejects.toThrow(`source_http_${status}`);
