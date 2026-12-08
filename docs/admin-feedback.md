@@ -13,12 +13,12 @@
 - `ADMIN_ACCESS_CODE`：后台访问码，至少 8 字符。
 - `ADMIN_SESSION_SECRET`：会话签名密钥，至少 32 字符。
 - `VISIT_HASH_SALT`：访问统计专用盐；未配置时兼容已有点击或反馈盐。
-- `ADMIN_SITE_URL`：独立的后台可信来源。当前生产环境为 `http://localhost:33025`，通过 SSH 加密通道访问。
+- `ADMIN_SITE_URL`：独立的后台可信来源，例如 SSH 隧道的 `http://localhost:33025`。留空时沿用 `NEXT_PUBLIC_SITE_URL`。两项均留空时，只允许回环开发访问。
 - 现有服务器的 `ADMIN_REVIEW_ACCESS_CODE` / `ADMIN_REVIEW_SALT` 可供新后台兼容使用，旧人工审核接口继续保持关闭。
 
-配置仅保存在服务器受限环境文件，不写入仓库、浏览器代码或公开页面。会话为八小时 HttpOnly、SameSite 严格 Cookie，HTTPS 站点启用 Secure。登录十次/十五分钟限流，改动接口校验可信来源，所有后台响应禁止缓存。
+配置仅保存在服务器受限环境文件，不写入仓库、浏览器代码或公开页面。后台页面和 API 要求请求匹配可信来源。管理来源为 HTTP 时，仅允许 `localhost`、`127.0.0.1` 和 `[::1]`。应用在读取访问码、会话或反馈数据前拒绝不符合要求的请求。会话为八小时 HttpOnly、SameSite 严格 Cookie，HTTPS 站点启用 Secure。登录十次/十五分钟限流，改动接口校验可信来源，所有后台响应禁止缓存。HTTPS 独立入口应保留请求的 Host，并由终止 HTTPS 的受信代理覆盖协议转发头。应用进程仅监听回环地址。
 
-当前公网 IP 只有 HTTP，反向代理拒绝公开访问 `/admin`、其子页面和新的管理 API，避免访问码、会话和反馈邮箱明文传输。Windows 上在项目目录运行 `powershell -ExecutionPolicy Bypass -File scripts/open-admin.ps1`，使用现有 `~/.ssh/ALIYUN.pem` 私钥建立加密连接并打开 `http://localhost:33025/admin`，访问码沿用服务器已有管理员配置。脚本使用仓库中已核对的服务器公钥，不关闭主机验证；可以用 `-IdentityFile` 指定现有 SSH 私钥。脚本输出通道进程号，使用完后关闭通道。公众反馈和定时采集独立运行，不依赖这个通道。以后配置可信 HTTPS 时，可将后台来源改为正式 HTTPS 地址，并调整反向代理规则。
+阿里云公网 HTTP 代理已有后台页面和私有管理 API 限制。华为云仓库模板拒绝公网 HTTP 下的 `/admin`、`/api/admin` 及其子路径，服务器需发布并重载该模板。Windows 上在项目目录运行 `powershell -ExecutionPolicy Bypass -File scripts/open-admin.ps1`，使用现有 `~/.ssh/ALIYUN.pem` 私钥建立阿里云加密连接并打开 `http://localhost:33025/admin`，访问码沿用服务器已有管理员配置。脚本使用仓库中已核对的服务器公钥，不关闭主机验证，可以用 `-IdentityFile` 指定现有 SSH 私钥。脚本输出通道进程号，使用完后关闭通道。公众反馈和访问统计使用公开站点来源，定时采集也独立运行。以后配置可信 HTTPS 时，可将后台来源改为独立 HTTPS 地址，并调整反向代理规则。
 
 ## 数据口径与隐私
 

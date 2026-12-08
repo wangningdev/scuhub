@@ -6,6 +6,8 @@
 
 网站入口：`http://@SERVER_PUBLIC_IP@`。应用以 `scu24h` 无登录账户运行，仅监听 `127.0.0.1:32024`，Nginx 代理 80 端口。域名与 HTTPS 后续按实际域名配置，不修改其他服务器或既有 DNS。
 
+仓库的公网 HTTP 配置对 `/admin`、`/api/admin` 及其所有子路径返回 404。此规则在服务器发布配置并重载 Nginx 后生效。公开站点、反馈与访问统计继续经原代理提供。需要管理后台时，可将 `ADMIN_SITE_URL` 设为 SSH 本地转发确切使用的地址，例如 `http://localhost:33025`，并通过隧道访问。已有独立 HTTPS 管理入口时，可将该变量设为 HTTPS 来源。只有公网 HTTP 来源时，管理访问由应用拒绝。
+
 采用本机构建、Linux 安装运行依赖的便携包。先运行 lint、typecheck、test，再将 `NEXT_PUBLIC_SITE_URL` 设为该服务器地址，执行 `npm run build -- --webpack`。通过 `ops/aliyun/package-portable.mjs` 打包到新的 `build/aliyun-deploy/portable-release-*` 目录，包中不含环境文件和 Windows 依赖。
 
 服务器初始化复用 `ops/aliyun/prepare-server.sh`：安装带 SHA256 校验的 Node.js 22、创建运行账户及 2GB 交换空间。应用与采集服务复用 `ops/aliyun/scu24h*.service` 和 timer，设置独立内存限制。
@@ -15,6 +17,8 @@
 如果就业网已在本机启动独立补采集，在服务器环境文件中设置 `SCU24H_BROWSER_SOURCE_IDS=career`，使服务器跳过这个来源。该变量只分配任务，不会替你启动本机进程；本机补采集未运行时应留空。环境文件的其他变量按 `.env.example` 填写，所有实际密钥和密码均在仓库外配置。
 
 将本目录的 `deploy-release.sh`、`nginx-ip.conf`，以及既有运行服务文件和 `ops/aliyun/verify-release.mjs` 上传至 `/opt/scu24h/deploy/`。解压新版本并在该版本目录执行 `npm ci --omit=dev --no-audit --no-fund`，然后运行 `bash /opt/scu24h/deploy/deploy-release.sh 发布编号`。脚本验证数据库、页面、静态资源及私有接口访问限制，通过后启用开机启动；应用检查失败会尝试恢复旧版本。首次部署没有旧版本时停止应用。
+
+发布验收时，公网 HTTP 后台路径应返回 404。通过已配置的 SSH 隧道或 HTTPS 后台地址时，管理页面应可访问，未登录请求读取私有接口应得到 401。
 
 采集器在手工运行并检查来源可达性后启用 `scu24h-crawler.timer`。来源失败不会删除历史通知；切换部署不停止其他服务器或 Windows 上既有任务。
 

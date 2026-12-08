@@ -4,12 +4,14 @@ import { adminConfigured, adminCookieName, adminCookieOptions, adminSigningSecre
 import { failureResponse, identityHash, privateHeaders, readSmallJson, RequestFault, serviceClient } from "@/lib/feedback-server";
 
 export async function GET(request: Request) {
-  return Response.json({ authenticated: authenticatedAdmin(request), configured: adminConfigured() }, { headers: privateHeaders });
+  try {
+    return Response.json({ authenticated: authenticatedAdmin(request), configured: adminConfigured() }, { headers: privateHeaders });
+  } catch (error) { return failureResponse(error); }
 }
 
 export async function POST(request: Request) {
   try {
-    ensureAdminOrigin(request);
+    const origin = ensureAdminOrigin(request);
     const result = z.object({ code: z.string().trim().min(1).max(512) }).strict().safeParse(await readSmallJson(request, 2048));
     if (!result.success) throw new RequestFault(400, "invalid_request");
     const secret = adminSigningSecret();
@@ -18,16 +20,16 @@ export async function POST(request: Request) {
     if (data !== true) throw new RequestFault(429, "rate_limited");
     if (!correctAdminCode(result.data.code)) throw new RequestFault(401, "invalid_code");
     const response = NextResponse.json({ authenticated: true, configured: true }, { headers: privateHeaders });
-    response.cookies.set(adminCookieName, createAdminSession(), adminCookieOptions(request));
+    response.cookies.set(adminCookieName, createAdminSession(), adminCookieOptions(origin));
     return response;
   } catch (error) { return failureResponse(error); }
 }
 
 export async function DELETE(request: Request) {
   try {
-    ensureAdminOrigin(request);
+    const origin = ensureAdminOrigin(request);
     const response = NextResponse.json({ authenticated: false, configured: adminConfigured() }, { headers: privateHeaders });
-    response.cookies.set(adminCookieName, "", { ...adminCookieOptions(request), maxAge: 0 });
+    response.cookies.set(adminCookieName, "", { ...adminCookieOptions(origin), maxAge: 0 });
     return response;
   } catch (error) { return failureResponse(error); }
 }

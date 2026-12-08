@@ -68,23 +68,33 @@ for (const [query, heading] of [["?category=%25", "分板块浏览"], ["?categor
   assert(html.includes(`<h1>${heading}</h1>`), `Section query heading failed: ${query}`);
 }
 console.log("section_query_edges_ok");
-assert.equal((await request("/api/admin/review", { method: "PATCH" })).status, 410);
-assert.equal((await request("/api/admin/session", { method: "POST" })).status, 410);
-assert.equal((await (await request("/api/admin/review")).json()).mode, "automatic");
-console.log("automatic_policy_ok");
-for (const path of ["/api/admin/dashboard", "/api/admin/feedback"]) {
-  const response = await request(path);
-  assert.equal(response.status, 401, `Private data exposed: ${path}`);
-  assert.equal(response.headers.get("cache-control"), "no-store");
-}
-for (const path of ["/admin", "/admin/feedback"]) {
-  const response = await request(path);
-  assert.equal(response.status, 200);
-  const html = await response.text();
-  assert(html.includes("万事屋") && !/"digest":"[0-9]+"/.test(html), `Admin page failed: ${path}`);
-  assert(!html.includes("SUPABASE_SERVICE_ROLE_KEY"), "Private configuration in HTML");
-  if (process.argv[3] || process.env.NEXT_PUBLIC_SITE_URL) {
-    assert(html.includes(`href="${publicOrigin}/featured"`), "Admin return link must use the public website origin");
+const adminStatus = (await request("/api/admin/auth")).status;
+if (adminStatus === 403 || adminStatus === 404) {
+  assert.equal(address.protocol, "http:", "Expected admin access on the HTTPS endpoint");
+  for (const path of ["/admin", "/admin/feedback", "/api/admin/dashboard", "/api/admin/feedback"]) {
+    assert.equal((await request(path)).status, adminStatus, `Inconsistent admin restriction: ${path}`);
+  }
+  assert.equal((await request("/api/admin/auth", { method: "POST" })).status, adminStatus);
+} else {
+  assert.equal(adminStatus, 200);
+  assert.equal((await request("/api/admin/review", { method: "PATCH" })).status, 410);
+  assert.equal((await request("/api/admin/session", { method: "POST" })).status, 410);
+  assert.equal((await (await request("/api/admin/review")).json()).mode, "automatic");
+  console.log("automatic_policy_ok");
+  for (const path of ["/api/admin/dashboard", "/api/admin/feedback"]) {
+    const response = await request(path);
+    assert.equal(response.status, 401, `Private data exposed: ${path}`);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  }
+  for (const path of ["/admin", "/admin/feedback"]) {
+    const response = await request(path);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert(html.includes("万事屋") && !/"digest":"[0-9]+"/.test(html), `Admin page failed: ${path}`);
+    assert(!html.includes("SUPABASE_SERVICE_ROLE_KEY"), "Private configuration in HTML");
+    if (process.argv[3] || process.env.NEXT_PUBLIC_SITE_URL) {
+      assert(html.includes(`href="${publicOrigin}/featured"`), "Admin return link must use the public website origin");
+    }
   }
 }
 for (const path of ["/api/feedback", "/api/visits"]) {

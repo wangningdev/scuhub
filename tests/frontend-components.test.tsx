@@ -15,10 +15,16 @@ import { StrictMode } from "react";
 import { DeadlineList } from "@/components/workspace-ui";
 import { posts } from "@/data/posts";
 import { CampusWorkspace } from "@/components/campus-workspace";
+const pathnameState = vi.hoisted(() => ({ current: null as string | null }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => pathnameState.current,
+}));
 const key = "scu24h.preferences.v2";
 const legacyKey = "scu24h.preferences.v1";
 beforeEach(() => {
+  pathnameState.current = null;
   localStorage.clear();
+  window.scrollTo = vi.fn();
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
   };
@@ -306,4 +312,105 @@ test("featured is a publication timeline with a separate deadline panel for stud
   expect(within(panel).getByText("还剩 14 天")).toBeTruthy();
   const headings = screen.getAllByRole("heading", { level: 3 });
   expect(headings.map((heading) => heading.textContent)).toEqual([expect.stringContaining("最美课堂笔记大赛"), expect.stringContaining("助学金学生申请通知")]);
+});
+
+test("returning from feedback and mobile brand navigation stay synchronized with featured and reset scroll", async () => {
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url === "/api/feedback") return { ok: true, status: 201 };
+    throw new Error("offline");
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", onboardingComplete: true }));
+  window.history.replaceState({}, "", "/featured");
+  const initialFeed = { posts, sources: [], lastUpdatedAt: posts[0].updatedAt, source: "cache" as const, rankingAvailable: false, nowIso: "2026-09-08T12:00:00+08:00" };
+  const { container } = render(<PreferencesProvider><CampusWorkspace view="featured" allSites={sites} initialFeed={initialFeed} /></PreferencesProvider>);
+  expect(await screen.findByRole("heading", { name: "精选" })).toBeTruthy();
+  const feedRequests = () => fetchMock.mock.calls.filter(([url]) => url === "/api/posts").length;
+  const initialFeedRequests = feedRequests();
+  const scrollSpy = vi.mocked(window.scrollTo);
+  scrollSpy.mockClear();
+
+  // Desktop: /featured -> feedback -> "继续浏览校园动态" returns to /featured
+  fireEvent.click(screen.getAllByRole("link", { name: "反馈与建议" })[0]);
+  expect(window.location.pathname).toBe("/feedback");
+  expect(screen.getByRole("heading", { name: "说说你的想法" })).toBeTruthy();
+  expect(scrollSpy).toHaveBeenLastCalledWith({ top: 0, left: 0, behavior: "instant" });
+
+  fireEvent.click(screen.getByRole("link", { name: "继续浏览校园动态" }));
+  expect(window.location.pathname).toBe("/featured");
+  expect(screen.getByRole("heading", { name: "精选" })).toBeTruthy();
+  expect(document.title).toBe("精选｜万事屋");
+  expect(scrollSpy).toHaveBeenCalledTimes(2);
+
+  // Success state: submit feedback -> "返回精选" returns to /featured
+  fireEvent.click(screen.getAllByRole("link", { name: "反馈与建议" })[0]);
+  fireEvent.change(screen.getByLabelText("想说点什么？"), { target: { value: "希望继续保持快速切换体验" } });
+  fireEvent.click(screen.getByRole("button", { name: "发送反馈" }));
+  await screen.findByText("反馈已收到");
+  fireEvent.click(screen.getByRole("link", { name: "返回精选" }));
+  expect(window.location.pathname).toBe("/featured");
+  expect(screen.getByRole("heading", { name: "精选" })).toBeTruthy();
+
+  // Mobile: / -> "全部动态" -> mobile header brand returns to / and "精选"
+  window.history.replaceState({}, "", "/");
+  fireEvent(window, new PopStateEvent("popstate"));
+  const scrollCallsBeforeTimeline = scrollSpy.mock.calls.length;
+  fireEvent.click(screen.getAllByRole("link", { name: "全部动态" })[1]);
+  expect(window.location.pathname).toBe("/timeline");
+  expect(screen.getByRole("heading", { name: "全部动态" })).toBeTruthy();
+  expect(scrollSpy).toHaveBeenCalledTimes(scrollCallsBeforeTimeline + 1);
+  expect(scrollSpy).toHaveBeenLastCalledWith({ top: 0, left: 0, behavior: "instant" });
+
+  const mobileBrand = container.querySelector(".mobile-workspace-header a.workspace-brand");
+  expect(mobileBrand).toBeTruthy();
+  fireEvent.click(mobileBrand!);
+  expect(window.location.pathname).toBe("/");
+  expect(screen.getByRole("heading", { name: "精选" })).toBeTruthy();
+  expect(scrollSpy).toHaveBeenCalledTimes(scrollCallsBeforeTimeline + 2);
+  expect(feedRequests()).toBe(initialFeedRequests);
+});
+
+test("router pathname updates sync workspace view even when route props do not change and modifier clicks are preserved", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", onboardingComplete: true }));
+  pathnameState.current = "/featured";
+  window.history.replaceState({}, "", "/featured");
+  const initialFeed = { posts, sources: [], lastUpdatedAt: posts[0].updatedAt, source: "cache" as const, rankingAvailable: false, nowIso: "2026-09-08T12:00:00+08:00" };
+  const tree = () => <PreferencesProvider><CampusWorkspace view="featured" allSites={sites} initialFeed={initialFeed} /></PreferencesProvider>;
+  const { container, rerender } = render(tree());
+  expect(await screen.findByRole("heading", { name: "精选" })).toBeTruthy();
+
+  // Simulate pushState to /feedback followed by Next.js router syncing pathname back to /featured with unchanged view prop
+  fireEvent.click(screen.getAllByRole("link", { name: "反馈与建议" })[0]);
+  pathnameState.current = "/feedback";
+  rerender(tree());
+  expect(screen.getByRole("heading", { name: "说说你的想法" })).toBeTruthy();
+
+  window.history.replaceState({}, "", "/featured");
+  pathnameState.current = "/featured";
+  rerender(tree());
+  expect(screen.getByRole("heading", { name: "精选" })).toBeTruthy();
+
+  // Modifier clicks and non-primary mouse buttons keep native browser navigation (no preventDefault, no SPA hijack)
+  const timelineLink = screen.getAllByRole("link", { name: "全部动态" })[0];
+  const shiftClick = new MouseEvent("click", { bubbles: true, cancelable: true, shiftKey: true });
+  timelineLink.dispatchEvent(shiftClick);
+  expect(shiftClick.defaultPrevented).toBe(false);
+  expect(screen.getByRole("heading", { name: "精选" })).toBeTruthy();
+
+  const mobileBrand = container.querySelector(".mobile-workspace-header a.workspace-brand")!;
+  fireEvent.click(screen.getAllByRole("link", { name: "全部动态" })[0]);
+  expect(screen.getByRole("heading", { name: "全部动态" })).toBeTruthy();
+  const cmdClick = new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true });
+  mobileBrand.dispatchEvent(cmdClick);
+  expect(cmdClick.defaultPrevented).toBe(false);
+  expect(screen.getByRole("heading", { name: "全部动态" })).toBeTruthy();
+
+  // Browser back/forward restores view without forcing scroll reset
+  const scrollSpy = vi.mocked(window.scrollTo);
+  const callsBeforePopstate = scrollSpy.mock.calls.length;
+  window.history.replaceState({}, "", "/sections?category=" + encodeURIComponent("科研竞赛"));
+  fireEvent(window, new PopStateEvent("popstate"));
+  expect(screen.getByRole("heading", { name: "科研竞赛" })).toBeTruthy();
+  expect(scrollSpy).toHaveBeenCalledTimes(callsBeforePopstate);
 });

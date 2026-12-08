@@ -8,7 +8,7 @@ import { POST as visit } from "@/app/api/visits/route";
 import { GET as auth, POST as login, DELETE as logout } from "@/app/api/admin/auth/route";
 import { GET as dashboard } from "@/app/api/admin/dashboard/route";
 import { GET as inbox, PATCH as update } from "@/app/api/admin/feedback/route";
-import { adminCookieName, adminConfigured, adminCookieOptions, createAdminSession, validAdminSession } from "@/lib/admin-auth";
+import { adminCookieName, adminConfigured, createAdminSession, validAdminSession } from "@/lib/admin-auth";
 import { identityHash, localPagePath, shanghaiDay } from "@/lib/feedback-server";
 
 const uuid = "5e930b8f-82c0-4c6a-8f5e-a71dbdf5092b";
@@ -52,7 +52,7 @@ test("legacy deployment credentials work without enabling old review endpoints",
 test("authentication uses persistent throttling and http-only cookies for local development", async () => {
   const wrong = await login(request("/api/admin/auth", "POST", { code: "incorrect" }));
   expect(wrong.status).toBe(401);
-  const response = await login(request("/api/admin/auth", "POST", { code: "private-test-code" }));
+  const response = await login(request("/api/admin/auth", "POST", { code: "private-test-code" }, { "x-forwarded-proto": "https" }));
   expect(response.status).toBe(200);
   const cookie = response.headers.get("set-cookie")!;
   expect(cookie).toContain("HttpOnly"); expect(cookie).toContain("SameSite=strict"); expect(cookie).toContain("Max-Age=28800"); expect(cookie).not.toContain("Secure");
@@ -61,7 +61,6 @@ test("authentication uses persistent throttling and http-only cookies for local 
   expect((await logout(request("/api/admin/auth", "DELETE"))).headers.get("set-cookie")).toContain("Max-Age=0");
   mocks.rpc.mockResolvedValue({ data: false, error: null });
   expect((await login(request("/api/admin/auth", "POST", { code: "private-test-code" }))).status).toBe(429);
-  expect(adminCookieOptions(request("/", "GET", undefined, { "x-forwarded-proto": "https" })).secure).toBe(false);
 });
 
 test("SSH admin origin stays separate from public feedback and rejects forwarded-header spoofing", async () => {
@@ -87,11 +86,42 @@ test("SSH admin origin stays separate from public feedback and rejects forwarded
 });
 
 test("admin cookie follows the configured HTTPS origin rather than untrusted proxy headers", async () => {
-  vi.stubEnv("ADMIN_SITE_URL", "https://admin.example.com");
-  expect(adminCookieOptions(request("/", "GET", undefined, { "x-forwarded-proto": "http" })).secure).toBe(true);
-  const response = await login(request("/api/admin/auth", "POST", { code: "private-test-code" }, {}, "https://admin.example.com"));
+  const admin = "https://admin.example.com";
+  vi.stubEnv("ADMIN_SITE_URL", admin);
+  const response = await login(request("/api/admin/auth", "POST", { code: "private-test-code" }, { "x-forwarded-proto": "http" }, admin));
   expect(response.status).toBe(200);
   expect(response.headers.get("set-cookie")).toContain("Secure");
+  expect((await auth(request("/api/admin/auth", "GET", undefined, sessionHeaders(), admin))).status).toBe(200);
+  expect((await logout(request("/api/admin/auth", "DELETE", undefined, {}, admin))).headers.get("set-cookie")).toContain("Secure");
+});
+
+test("public HTTP blocks private routes and unexpired sessions before reading data", async () => {
+  const site = "http://campus.example.com";
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", site);
+  const existing = sessionHeaders();
+  const blockedLogin = request("/api/admin/auth", "POST", { code: "private-test-code" }, {}, site);
+  const readBody = vi.spyOn(blockedLogin.body!, "getReader");
+  const responses = await Promise.all([
+    login(blockedLogin),
+    auth(request("/api/admin/auth", "GET", undefined, existing, site)),
+    logout(request("/api/admin/auth", "DELETE", undefined, existing, site)),
+    dashboard(request("/api/admin/dashboard", "GET", undefined, existing, site)),
+    inbox(request("/api/admin/feedback", "GET", undefined, existing, site)),
+    update(request("/api/admin/feedback", "PATCH", { id: uuid, status: "resolved", adminNote: "" }, existing, site)),
+  ]);
+  for (const response of responses) {
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "admin_origin_unavailable" });
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.has("set-cookie")).toBe(false);
+  }
+  expect(readBody).not.toHaveBeenCalled();
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  expect(mocks.from).not.toHaveBeenCalled();
+
+  mocks.rpc.mockResolvedValueOnce({ data: "accepted", error: null });
+  expect((await feedback(request("/api/feedback", "POST", { requestId: uuid, message: "正常公众反馈" }, {}, site))).status).toBe(201);
+  expect((await visit(request("/api/visits", "POST", { eventId: uuid, path: "/featured" }, {}, site))).status).toBe(204);
 });
 
 test("cross-site writes and unauthenticated private reads are rejected before database calls", async () => {

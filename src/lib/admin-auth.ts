@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { allowedAdminOrigin } from "@/lib/admin-origin";
 import { ensureSameOrigin, RequestFault } from "@/lib/feedback-server";
 
 export const adminCookieName = "scu24h_admin";
@@ -47,20 +48,24 @@ export function validAdminSession(token: string | undefined, now = Date.now()) {
 }
 
 export function authenticatedAdmin(request: Request) {
+  requireAdminOrigin(request);
   const token = request.headers.get("cookie")?.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${adminCookieName}=`))?.slice(adminCookieName.length + 1);
   return validAdminSession(token);
 }
 export function requireAdmin(request: Request) { if (!authenticatedAdmin(request)) throw new RequestFault(401, "unauthorized"); }
 
-function adminSiteUrl(request: Request) {
-  return process.env.ADMIN_SITE_URL?.trim() || process.env.NEXT_PUBLIC_SITE_URL?.trim() || request.url;
+function requireAdminOrigin(request: Request) {
+  const origin = allowedAdminOrigin(request);
+  if (!origin) throw new RequestFault(403, "admin_origin_unavailable");
+  return origin;
 }
 
 export function ensureAdminOrigin(request: Request) {
-  ensureSameOrigin(request, adminSiteUrl(request));
+  const origin = requireAdminOrigin(request);
+  ensureSameOrigin(request, origin.origin);
+  return origin;
 }
 
-export function adminCookieOptions(request: Request) {
-  const trustedUrl = adminSiteUrl(request);
-  return { httpOnly: true, sameSite: "strict" as const, secure: new URL(trustedUrl).protocol === "https:", path: "/", maxAge: adminSessionSeconds };
+export function adminCookieOptions(origin: URL) {
+  return { httpOnly: true, sameSite: "strict" as const, secure: origin.protocol === "https:", path: "/", maxAge: adminSessionSeconds };
 }
