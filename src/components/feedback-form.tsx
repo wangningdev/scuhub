@@ -35,7 +35,7 @@ export function FeedbackForm({ onReturnFeatured }: { onReturnFeatured?: (event: 
   }
   function edit(value: string) { setMessage(value); requestId.current = ""; }
   return <section className="feedback-page">
-    <div className="feedback-heading"><span className="heading-kicker">FEEDBACK</span><h1>说说你的想法</h1><p>发现问题、想要的功能、用起来不顺手的地方，都可以告诉我，我都会看到。</p></div>
+    <div className="feedback-heading"><span className="heading-kicker">FEEDBACK</span><h1>说说你的想法</h1></div>
     <div className="feedback-layout">
       <section className="feedback-card">
         {state === "sent" ? <div className="feedback-sent" role="status"><CheckCircle2 size={44} /><h2>反馈已收到</h2><p>谢谢你让万事屋变得更好。你的建议已送达后台，我会认真查看。</p><div><button className="primary-button" onClick={() => { setMessage(""); setEmail(""); requestId.current = ""; setState("idle"); }}>再说一点</button><Link href="/featured" onClick={onReturnFeatured}><ArrowLeft size={15} />返回精选</Link></div></div> : <form onSubmit={submit}>

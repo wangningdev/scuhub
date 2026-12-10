@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sources as sourceCatalog } from "@/data/sources";
+import { compareStudentSources, studentSourceLinks } from "@/lib/source-priority";
 import { topicCatalog } from "@/lib/taxonomy";
 import { monthlyEvents, selectFeaturedPosts, selectUpcomingDeadlines } from "@/lib/featured";
 import {
@@ -48,6 +49,14 @@ import { usePreferences } from "./preferences";
 import { usePublicFeed } from "./use-public-feed";
 import { FeedbackForm } from "./feedback-form";
 import { VisitTracker } from "./visit-tracker";
+import { ColorThemeSwitch } from "./color-theme-switch";
+import {
+  FeaturedSourcesPanel,
+  SourceDirectoryPanel,
+  restrictedSourceHint,
+  type RestrictedSourceStatus,
+  type StudentSourceLinkItem,
+} from "./source-directory";
 
 type WorkspaceView = "featured" | "timeline" | "sections" | "ranking" | "sites" | "favorites" | "events" | "feedback";
 type TimeRange = "7" | "30" | "90" | "all";
@@ -335,6 +344,7 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
   const [timelineCategory, updateTimelineCategory] = useState<Category | "全部">("全部");
   const [contentFilter, setContentFilter] = useState<ContentFilter>("all");
   const [timeRange, setTimeRange] = useState<TimeRange>("30");
+  const [featuredTimeRange, setFeaturedTimeRange] = useState<TimeRange>("all");
   const [sourceFilter, setSourceFilter] = useState("all");
   const [favoriteTab, setFavoriteTab] = useState<"posts" | "sites">("posts");
   const [topicFilter, setTopicFilter] = useState("");
@@ -344,6 +354,7 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
   };
   const [siteQuery, setSiteQuery] = useState("");
   const [siteCapability, setSiteCapability] = useState("");
+  const [sourceDirectoryExpanded, setSourceDirectoryExpanded] = useState(false);
   const [reportSite, setReportSite] = useState<Site | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
@@ -366,23 +377,70 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
     .filter((post) => sourceFilter === "all" || post.sourceId === sourceFilter)
     .filter((post) => !topicFilter || post.topics.includes(topicFilter));
   const timelinePosts = scopedPosts.filter((post) => timeRange === "all" || Date.parse(post.publishedAt) >= now - Number(timeRange) * 86400000);
+  const featuredScopedPosts = scopedPosts.filter((post) => featuredTimeRange === "all" || Date.parse(post.publishedAt) >= now - Number(featuredTimeRange) * 86400000);
   const rankedPosts = filteredPosts.filter((post) => rankingCategory === "全部" || post.category === rankingCategory).filter((post) => Date.parse(post.publishedAt) >= now - 7 * 86400000 && post.sourceViewCount != null).sort((a, b) => (b.sourceViewCount ?? 0) - (a.sourceViewCount ?? 0) || Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, 20);
   const allMonthlyEvents = monthlyEvents(filteredPosts, now);
   const upcomingEvents = allMonthlyEvents.slice(0, 4);
-  const featuredPosts = selectFeaturedPosts(timelinePosts, now);
+  const featuredPosts = selectFeaturedPosts(featuredScopedPosts, now);
   const upcomingDeadlines = selectUpcomingDeadlines(scopedPosts, now);
   const availableTopics = useMemo(() => topicCatalog.filter((topic) =>
     (timelineCategory === "全部" || topic.category === timelineCategory) &&
     filteredPosts.some((post) => post.topics.includes(topic.label))
   ).map((topic) => topic.label), [filteredPosts, timelineCategory]);
-  const availableSources = useMemo(() => [...new Map([
-    ...sourceCatalog.map((source) => [source.id, source.name] as const),
-    ...filteredPosts.map((post) => [post.sourceId, post.source] as const),
-  ]).entries()], [filteredPosts]);
+  const orderedStudentSourceLinks = useMemo(
+    () => [...studentSourceLinks].sort((a, b) => compareStudentSources(a.id, b.id)),
+    [],
+  );
+  const featuredStudentSources = useMemo(
+    () => orderedStudentSourceLinks.slice(0, 5),
+    [orderedStudentSourceLinks],
+  );
+  const restrictedSourceStatuses = useMemo(() => {
+    const map = new Map<string, RestrictedSourceStatus>();
+    for (const source of sourceCatalog) {
+      if (source.accessStatus === "pending" || source.accessStatus === "restricted") {
+        map.set(source.id, source.accessStatus);
+      }
+    }
+    return map;
+  }, []);
+  const availableSources = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const source of orderedStudentSourceLinks) {
+      map.set(source.id, source.name);
+    }
+    for (const source of sourceCatalog) {
+      if (!map.has(source.id)) map.set(source.id, source.name);
+    }
+    for (const post of filteredPosts) {
+      if (!map.has(post.sourceId)) map.set(post.sourceId, post.source);
+    }
+    return [...map.entries()].sort(
+      ([idA, nameA], [idB, nameB]) =>
+        compareStudentSources(idA, idB) || nameA.localeCompare(nameB, "zh-CN"),
+    );
+  }, [orderedStudentSourceLinks, filteredPosts]);
   const focusedSectionPosts = !activeCategory ? [] : filteredPosts.filter((post) => post.category === activeCategory).filter((post) => contentFilter === "all" || post.contentKind === contentFilter).filter((post) => sourceFilter === "all" || post.sourceId === sourceFilter).filter((post) => timeRange === "all" || Date.parse(post.publishedAt) >= now - Number(timeRange) * 86400000);
   const siteResults = query.trim() ? searchSites(allSites, query).slice(0, 6) : [];
   const postResults = query.trim() ? searchPosts(feed.posts, query).slice(0, 8) : [];
-  const restrictedSources = sourceCatalog.filter((source) => source.accessStatus === "restricted" || source.accessStatus === "pending");
+  const restrictedSources = useMemo(() => {
+    const linkMap = new Map<string, StudentSourceLinkItem>(
+      orderedStudentSourceLinks.map((item) => [item.id, item]),
+    );
+    return sourceCatalog
+      .filter((source) => source.accessStatus === "restricted" || source.accessStatus === "pending")
+      .map((source) => {
+        const link = linkMap.get(source.id);
+        return {
+          id: source.id,
+          name: link?.name ?? source.name,
+          url: link?.url ?? source.listUrl,
+          accessStatus: source.accessStatus as RestrictedSourceStatus,
+        };
+      })
+      .sort((a, b) => compareStudentSources(a.id, b.id));
+  }, [orderedStudentSourceLinks]);
+  const isDefaultSitesView = siteCategory === "全部" && !siteQuery.trim() && !siteCapability;
 
   const totalSearchResults = siteResults.length + postResults.length;
 
@@ -408,6 +466,7 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
   function navigateWorkspace(nextView: WorkspaceView, href: string, nextCategory?: Category) {
     setCurrentView(nextView);
     setActiveCategory(nextView === "sections" ? nextCategory : undefined);
+    if (nextView === "sites") setSourceDirectoryExpanded(false);
     setSettingsOpen(false);
     setSearchOpen(false);
     setActiveSearchIndex(-1);
@@ -427,6 +486,16 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
     if (isModifiedClick(event)) return;
     event.preventDefault();
     navigateWorkspace(nextView, href, nextCategory);
+  }
+
+  function handleOpenSourceDirectory(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (isModifiedClick(event)) return;
+    event.preventDefault();
+    setSiteCategory("全部");
+    setSiteQuery("");
+    setSiteCapability("");
+    navigateWorkspace("sites", "/sites");
+    setSourceDirectoryExpanded(true);
   }
 
   useEffect(() => {
@@ -511,13 +580,13 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
       </div>
       <nav className="workspace-navigation" aria-label="主要导航">{navigation.map((item) => { const Icon = item.icon; return <Link key={item.view} href={item.href} aria-current={currentView === item.view ? "page" : undefined} onClick={(e) => handleWorkspaceLink(e, item.view, item.href)}><Icon size={19} /><span>{item.label}</span></Link>; })}</nav>
       <div className="sidebar-feedback"><Link href="/feedback" aria-current={currentView === "feedback" ? "page" : undefined} onClick={(e) => handleWorkspaceLink(e, "feedback", "/feedback")}><MessageSquare size={19} /><span>反馈与建议</span></Link></div>
-      <div className="restricted-sources"><span>官网直达</span>{restrictedSources.map((source) => <a key={source.id} href={source.listUrl} target="_blank" rel="noopener noreferrer"><span><strong>{source.name}</strong><small>{source.accessStatus === "pending" ? "自动刷新暂受限制" : "暂不可自动聚合"}</small></span><ExternalLink size={14} /></a>)}</div>
+      <div className="restricted-sources"><span>官网直达</span>{restrictedSources.map((source) => <a key={source.id} href={source.url} target="_blank" rel="noopener noreferrer"><span><strong>{source.name}</strong><small>{restrictedSourceHint(source.accessStatus)}</small></span><ExternalLink size={14} aria-hidden="true" /></a>)}</div>
       <p className="sidebar-disclaimer">仅聚合公开信息，不读取登录后的个人数据</p>
     </aside>
 
     <header className="mobile-workspace-header">
       <Link className="workspace-brand" href="/" onClick={(e) => handleWorkspaceLink(e, "featured", "/")}><Image src="/wanshiwu-mark.svg" alt="" width={38} height={38} priority /><div><strong>万事屋</strong><small>个人信息小站</small></div></Link>
-      <div className="mobile-header-actions"><Link className="icon-button" href="/feedback" aria-label="反馈与建议" onClick={(e) => handleWorkspaceLink(e, "feedback", "/feedback")}><MessageSquare size={20} /></Link><button className="icon-button" aria-label="打开身份设置" onClick={() => setSettingsOpen(true)}><Menu size={22} /></button></div>
+      <div className="mobile-header-actions"><ColorThemeSwitch compact /><Link className="icon-button" href="/feedback" aria-label="反馈与建议" onClick={(e) => handleWorkspaceLink(e, "feedback", "/feedback")}><MessageSquare size={20} /></Link><button className="icon-button" aria-label="打开身份设置" onClick={() => setSettingsOpen(true)}><Menu size={22} /></button></div>
     </header>
 
     <div className="workspace-content">
@@ -547,15 +616,24 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
           </div>}
         </div>
         <div className="toolbar-status"><span className={feed.source === "unavailable" || feed.source === "cache" ? "offline" : ""} />{feed.source === "unavailable" ? "数据连接暂不可用" : feed.source === "cache" ? (feed.lastUpdatedAt ? `缓存截至 ${formatDate(feed.lastUpdatedAt, true)}` : "暂无缓存通知") : feed.lastUpdatedAt ? `更新于 ${formatDate(feed.lastUpdatedAt, true)}` : "暂无已发布通知"}</div>
+        <ColorThemeSwitch />
       </header>
 
       <main className="workspace-main">
         {currentView === "feedback" && <FeedbackForm onReturnFeatured={(e) => handleWorkspaceLink(e, "featured", "/featured")} />}
         {(currentView === "timeline" || currentView === "featured") && <>
-          <div className="view-heading"><div><span className="heading-kicker">{currentView === "featured" ? "FEATURED" : "ALL UPDATES"}</span><h1>{currentView === "featured" ? "精选" : "全部动态"}</h1><p>{currentView === "featured" ? "按发布时间查看值得关注的校园信息，即将截止的事项集中放在顶部。" : "按发布时间梳理适合你的公开通知与活动，摘要来自官网正文。"}</p></div><span>{currentView === "featured" ? featuredPosts.length : timelinePosts.length} 条{currentView === "featured" ? "精选动态" : "筛选结果"}</span></div>
-          <div className="workspace-filter-bar" aria-label="通知筛选"><Filter size={16} /><select aria-label="类别" value={timelineCategory} onChange={(event) => setTimelineCategory(event.target.value as Category | "全部")}><option>全部</option>{sectionCategories.map((category) => <option key={category} value={category}>{sectionLabels[category]}</option>)}</select><select aria-label="内容类型" value={contentFilter} onChange={(event) => setContentFilter(event.target.value as ContentFilter)}><option value="all">通知与活动</option><option value="notice">只看通知</option><option value="event">只看活动</option></select><select aria-label="来源" value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}><option value="all">全部来源</option>{availableSources.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select><select aria-label="发布时间" value={timeRange} onChange={(event) => setTimeRange(event.target.value as TimeRange)}><option value="7">近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option><option value="all">全部时间</option></select></div>
+          <div className="view-heading"><div><span className="heading-kicker">{currentView === "featured" ? "FEATURED" : "ALL UPDATES"}</span><h1>{currentView === "featured" ? "精选" : "全部动态"}</h1></div><span>{currentView === "featured" ? featuredPosts.length : timelinePosts.length} 条{currentView === "featured" ? "精选动态" : "筛选结果"}</span></div>
+          <div className="workspace-filter-bar" aria-label="通知筛选"><Filter size={16} /><select aria-label="类别" value={timelineCategory} onChange={(event) => setTimelineCategory(event.target.value as Category | "全部")}><option>全部</option>{sectionCategories.map((category) => <option key={category} value={category}>{sectionLabels[category]}</option>)}</select><select aria-label="内容类型" value={contentFilter} onChange={(event) => setContentFilter(event.target.value as ContentFilter)}><option value="all">通知与活动</option><option value="notice">只看通知</option><option value="event">只看活动</option></select><select aria-label="来源" value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}><option value="all">全部来源</option>{availableSources.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select><select aria-label="发布时间" value={currentView === "featured" ? featuredTimeRange : timeRange} onChange={(event) => { const nextRange = event.target.value as TimeRange; if (currentView === "featured") { setFeaturedTimeRange(nextRange); } else { setTimeRange(nextRange); } }}><option value="7">近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option><option value="all">全部时间</option></select></div>
           {availableTopics.length > 0 && <div className="topic-filter-row"><Tag size={15} /><button className={!topicFilter ? "selected" : ""} onClick={() => setTopicFilter("")}>全部主题</button>{availableTopics.map((topic) => <button className={topicFilter === topic ? "selected" : ""} key={topic} onClick={() => setTopicFilter(topic)}>{topic}</button>)}</div>}
           {currentView === "featured" && <UpcomingDeadlinePanel posts={upcomingDeadlines} now={now} />}
+          {currentView === "featured" && (
+            <FeaturedSourcesPanel
+              sources={featuredStudentSources}
+              totalCount={orderedStudentSourceLinks.length}
+              restrictedStatuses={restrictedSourceStatuses}
+              onOpenDirectory={handleOpenSourceDirectory}
+            />
+          )}
           <div className="timeline-layout"><section className="timeline-panel">{currentView === "featured" ? <Timeline posts={featuredPosts.map(({ post }) => post)} featuredReasons={Object.fromEntries(featuredPosts.map(({ post, reason }) => [post.id, reason]))} now={now} favoritePostIds={preferences.favoritePostIds ?? []} onToggleFavorite={toggleFavoritePost} emptyTitle="暂无符合条件的精选动态" emptyDetail="可调整筛选，或前往全部动态查看校园通知与活动。" /> : <Timeline posts={timelinePosts} now={now} favoritePostIds={preferences.favoritePostIds ?? []} onToggleFavorite={toggleFavoritePost} />}</section><aside className="workspace-rail">
             <section><header><h2><CalendarDays size={17} />本月活动</h2><Link href="/events" onClick={(e) => handleWorkspaceLink(e, "events", "/events")}>查看全部</Link></header>{upcomingEvents.length ? upcomingEvents.map((post) => <a className="rail-deadline" key={post.id} href={post.url} target="_blank" rel="noopener noreferrer" onClick={() => recordPostClick(post)}><strong>{formatDate(post.eventStartAt!, true)}{post.eventEndAt && Date.parse(post.eventStartAt!) < now && Date.parse(post.eventEndAt) >= now ? " · 进行中" : ""}</strong><span>{post.title}</span><small>{post.eventLocation || post.eventOrganizer || post.source}</small></a>) : <p className="rail-empty">本月暂无可展示的活动</p>}</section>
             <section><header><h2><Flame size={17} />热点榜</h2><Link href="/ranking" onClick={(e) => handleWorkspaceLink(e, "ranking", "/ranking")}>Top 20</Link></header>{rankedPosts.slice(0, 5).length ? rankedPosts.slice(0, 5).map((post, index) => <a className="rail-rank" key={post.id} href={post.url} target="_blank" rel="noopener noreferrer" onClick={() => recordPostClick(post)}><b>{index + 1}</b><span>{post.title}<small>官网浏览 {post.sourceViewCount} 次</small></span></a>) : <p className="rail-empty">近 7 天暂无公开浏览量</p>}</section>
@@ -563,18 +641,18 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
         </>}
 
         {currentView === "sections" && <>
-          <div className="view-heading"><div><span className="heading-kicker">SECTIONS</span><h1>{activeCategory ? sectionLabels[activeCategory] : "分板块浏览"}</h1><p>{activeCategory ? `集中查看${sectionLabels[activeCategory]}的通知与活动。` : "并列查看五类校园信息，快速判断今天哪些板块有更新。"}</p></div>{activeCategory && <Link className="back-to-board" href="/sections" onClick={(e) => handleWorkspaceLink(e, "sections", "/sections")}>返回全部板块</Link>}</div>
+          <div className="view-heading"><div><span className="heading-kicker">SECTIONS</span><h1>{activeCategory ? sectionLabels[activeCategory] : "分板块浏览"}</h1></div>{activeCategory && <Link className="back-to-board" href="/sections" onClick={(e) => handleWorkspaceLink(e, "sections", "/sections")}>返回全部板块</Link>}</div>
           {activeCategory ? <><div className="workspace-filter-bar"><Filter size={16} /><select aria-label="内容类型" value={contentFilter} onChange={(event) => setContentFilter(event.target.value as ContentFilter)}><option value="all">通知与活动</option><option value="notice">只看通知</option><option value="event">只看活动</option></select><select aria-label="来源" value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}><option value="all">全部来源</option>{availableSources.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select><select aria-label="发布时间" value={timeRange} onChange={(event) => setTimeRange(event.target.value as TimeRange)}><option value="7">近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option><option value="all">全部时间</option></select></div><section className="ranking-panel"><Timeline posts={focusedSectionPosts} now={now} favoritePostIds={preferences.favoritePostIds ?? []} onToggleFavorite={toggleFavoritePost} /></section></> : <div className="section-board">{sectionCategories.map((category) => { const allItems = filteredPosts.filter((post) => post.category === category); const items = allItems.slice(0, 6); const updatedAt = items[0]?.publishedAt; return <section key={category} className="section-column"><header><div><span>{sectionLabels[category]}</span><small>{allItems.length} 条{updatedAt ? ` · 更新 ${formatDate(updatedAt)}` : ""}</small></div><Link href={`/sections?category=${encodeURIComponent(category)}`} onClick={(e) => handleWorkspaceLink(e, "sections", `/sections?category=${encodeURIComponent(category)}`, category)}>查看更多<ChevronRight size={14} /></Link></header>{items.length ? items.map((post) => <a key={post.id} href={post.url} target="_blank" rel="noopener noreferrer" onClick={() => recordPostClick(post)}><strong>{post.title}</strong><PostDeadline post={post} now={now} /><span>{post.source}<time>{formatDate(post.publishedAt)}</time></span></a>) : <p className="section-empty">暂无近期更新</p>}</section>; })}</div>}
         </>}
 
         {currentView === "ranking" && <>
-          <div className="view-heading"><div><span className="heading-kicker">HOT TOPICS</span><h1>热点榜</h1><p>按近 7 天发布动态的官网公开浏览量排序，不同官网的统计方式可能不同。</p></div><span>{preferences.audience === "graduate" ? "研究生" : "本科生"}模式</span></div>
+          <div className="view-heading"><div><span className="heading-kicker">HOT TOPICS</span><h1>热点榜</h1></div><span>{preferences.audience === "graduate" ? "研究生" : "本科生"}模式</span></div>
           <div className="ranking-filter" aria-label="排行分类筛选">{(["全部", ...sectionCategories] as const).map((category) => <button key={category} className={rankingCategory === category ? "selected" : ""} onClick={() => setRankingCategory(category)}>{category === "全部" ? "全部" : sectionLabels[category]}</button>)}</div>
           <section className="ranking-panel">{!feed.rankingAvailable || !rankedPosts.length ? <EmptyState title="暂无可排行的官网浏览量" detail="只有官网公开浏览次数的近期通知才会进入排行；缺失计数不会按 0 补位。" /> : rankedPosts.map((post, index) => <PostItem key={post.id} post={post} now={now} rank={index + 1} isFavorite={(preferences.favoritePostIds ?? []).includes(post.id)} onToggleFavorite={() => toggleFavoritePost(post.id)} />)}</section>
         </>}
 
         {currentView === "sites" && <>
-          <div className="view-heading"><div><span className="heading-kicker">CAMPUS SITES</span><h1>校园网站导航</h1><p>收藏常用入口，按身份和用途筛选；链接均指向学校网站。</p></div><span>{filteredSites.length} 个入口</span></div>
+          <div className="view-heading"><div><span className="heading-kicker">CAMPUS SITES</span><h1>校园网站导航</h1></div><span>{filteredSites.length} 个入口</span></div>
           <div className="site-search-row"><Search size={17} /><input aria-label="搜索校园网站" placeholder="按网站名称或用途搜索" value={siteQuery} onChange={(event) => setSiteQuery(event.target.value)} />{siteCapability && <button onClick={() => setSiteCapability("")}>用途：{siteCapability}<X size={14} /></button>}</div>
           <div className="site-filter-row">
             <button key="全部" className={siteCategory === "全部" ? "selected" : ""} onClick={() => setSiteCategory("全部")}>全部</button>
@@ -586,14 +664,22 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
               <button key={category} className={siteCategory === category ? "selected" : ""} onClick={() => setSiteCategory(category)}>{sectionLabels[category]}</button>
             ))}
           </div>
-          {filteredSites.length ? <div className="site-directory-grid">{filteredSites.sort((a, b) => Number(preferences.favoriteSiteIds.includes(b.id)) - Number(preferences.favoriteSiteIds.includes(a.id)) || Number(b.isHot) - Number(a.isHot)).map((site) => <SiteCard key={site.id} site={site} favorite={preferences.favoriteSiteIds.includes(site.id)} onFavorite={() => toggleFavorite(site.id)} onReport={() => setReportSite(site)} onCapability={(value) => setSiteCapability(value)} />)}</div> : <EmptyState title={siteCategory === "收藏" ? "还没有收藏的校园网站" : "没有匹配的校园网站"} detail={siteCategory === "收藏" ? "在常用网站卡片右上角点击星标，即可把常用入口集中到这里。" : "请更换名称、用途或类别筛选。"} />}
+          {isDefaultSitesView && (
+            <SourceDirectoryPanel
+              sources={orderedStudentSourceLinks}
+              restrictedStatuses={restrictedSourceStatuses}
+              expanded={sourceDirectoryExpanded}
+              onToggleExpanded={() => setSourceDirectoryExpanded((value) => !value)}
+            />
+          )}
+          {filteredSites.length ? <div className="site-directory-grid">{[...filteredSites].sort((a, b) => Number(preferences.favoriteSiteIds.includes(b.id)) - Number(preferences.favoriteSiteIds.includes(a.id)) || Number(b.isHot) - Number(a.isHot)).map((site) => <SiteCard key={site.id} site={site} favorite={preferences.favoriteSiteIds.includes(site.id)} onFavorite={() => toggleFavorite(site.id)} onReport={() => setReportSite(site)} onCapability={(value) => setSiteCapability(value)} />)}</div> : <EmptyState title={siteCategory === "收藏" ? "还没有收藏的校园网站" : "没有匹配的校园网站"} detail={siteCategory === "收藏" ? "在常用网站卡片右上角点击星标，即可把常用入口集中到这里。" : "请更换名称、用途或类别筛选。"} />}
         </>}
         {currentView === "events" && <>
-          <div className="view-heading"><div><span className="heading-kicker">CAMPUS EVENTS</span><h1>校园活动</h1><p>系统自动整理本月讲座、展览、比赛和文化活动，包含正在进行的活动。</p></div><span>{allMonthlyEvents.length} 场活动</span></div>
+          <div className="view-heading"><div><span className="heading-kicker">CAMPUS EVENTS</span><h1>校园活动</h1></div><span>{allMonthlyEvents.length} 场活动</span></div>
           <section className="ranking-panel">{allMonthlyEvents.length ? allMonthlyEvents.map((post) => <PostItem key={post.id} post={post} now={now} isFavorite={(preferences.favoritePostIds ?? []).includes(post.id)} onToggleFavorite={() => toggleFavoritePost(post.id)} />) : <EmptyState title="本月暂无可展示的活动" detail="活动更新后会自动出现在这里，也可前往全部动态查看官网预告。" />}</section>
         </>}
         {currentView === "favorites" && <>
-          <div className="view-heading"><div><span className="heading-kicker">FAVORITES</span><h1>我的收藏</h1><p>收藏的通知与常用网站，集中保存在这台设备。</p></div><span>{favoritePosts.length + favoriteSites.length} 项收藏</span></div>
+          <div className="view-heading"><div><span className="heading-kicker">FAVORITES</span><h1>我的收藏</h1></div><span>{favoritePosts.length + favoriteSites.length} 项收藏</span></div>
           <div className="favorites-tabs" role="tablist" aria-label="收藏类型">
             <button id="favorite-posts-tab" role="tab" aria-selected={favoriteTab === "posts"} aria-controls="favorite-posts-panel" tabIndex={favoriteTab === "posts" ? 0 : -1} onClick={() => setFavoriteTab("posts")} onKeyDown={(event) => { if (["ArrowLeft", "ArrowRight", "End"].includes(event.key)) { event.preventDefault(); setFavoriteTab("sites"); document.getElementById("favorite-sites-tab")?.focus(); } }}>通知 <span>{favoritePosts.length}</span></button>
             <button id="favorite-sites-tab" role="tab" aria-selected={favoriteTab === "sites"} aria-controls="favorite-sites-panel" tabIndex={favoriteTab === "sites" ? 0 : -1} onClick={() => setFavoriteTab("sites")} onKeyDown={(event) => { if (["ArrowLeft", "ArrowRight", "Home"].includes(event.key)) { event.preventDefault(); setFavoriteTab("posts"); document.getElementById("favorite-posts-tab")?.focus(); } }}>校园网站 <span>{favoriteSites.length}</span></button>
@@ -606,7 +692,7 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
 
     <nav className="mobile-bottom-nav" aria-label="手机端模式导航">{navigation.map((item) => { const Icon = item.icon; return <Link key={item.view} href={item.href} aria-current={currentView === item.view ? "page" : undefined} onClick={(e) => handleWorkspaceLink(e, item.view, item.href)}><Icon size={20} /><span>{item.label}</span></Link>; })}</nav>
 
-    {settingsOpen && <div className="mobile-settings-layer" role="dialog" aria-modal="true" aria-labelledby="settings-title"><button className="settings-backdrop" aria-label="关闭设置" onClick={() => setSettingsOpen(false)} /><section className="mobile-settings"><header><h2 id="settings-title">身份设置</h2><button className="icon-button" aria-label="关闭设置" onClick={() => setSettingsOpen(false)}><X size={20} /></button></header><label>身份<select value={preferences.audience} onChange={(event) => chooseAudience(event.target.value as "undergraduate" | "graduate")}><option value="undergraduate">本科生</option><option value="graduate">研究生</option></select></label><div className="privacy-box"><Settings2 size={18} /><p>偏好仅保存在当前设备。本站只聚合无需登录即可查看的公开信息。</p></div></section></div>}
+    {settingsOpen && <div className="mobile-settings-layer" role="dialog" aria-modal="true" aria-labelledby="settings-title"><button className="settings-backdrop" aria-label="关闭设置" onClick={() => setSettingsOpen(false)} /><section className="mobile-settings"><header><h2 id="settings-title">身份设置</h2><button className="icon-button" aria-label="关闭设置" onClick={() => setSettingsOpen(false)}><X size={20} /></button></header><label>身份<select value={preferences.audience} onChange={(event) => chooseAudience(event.target.value as "undergraduate" | "graduate")}><option value="undergraduate">本科生</option><option value="graduate">研究生</option></select></label>{restrictedSources.length > 0 && <div className="restricted-sources"><span>官网直达</span>{restrictedSources.map((source) => <a key={source.id} href={source.url} target="_blank" rel="noopener noreferrer"><span><strong>{source.name}</strong><small>{restrictedSourceHint(source.accessStatus)}</small></span><ExternalLink size={14} aria-hidden="true" /></a>)}</div>}<div className="privacy-box"><Settings2 size={18} /><p>偏好仅保存在当前设备。本站只聚合无需登录即可查看的公开信息。</p></div></section></div>}
     {ready && !preferences.onboardingComplete && <IdentityGate choose={chooseAudience} />}
     {reportSite && <LinkReportDialog site={reportSite} onClose={() => setReportSite(null)} />}
   </div>;

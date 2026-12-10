@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import { PreferencesProvider } from '@/components/preferences';
+import { restoreColorTheme } from '@/lib/color-theme';
 import { siteOrigin } from '@/lib/site-origin';
 
 export const metadata: Metadata = {
@@ -13,12 +14,13 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: "万事屋｜个人信息小站", description: "个人整理的校园公开通知、近期截止和常用网站，一处快速找到。" },
 };
 
-export const viewport: Viewport = { themeColor: "#8f1534", colorScheme: "light" };
+export const viewport: Viewport = { colorScheme: "light dark" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   const analyticsEnabled = process.env.NEXT_PUBLIC_ENABLE_VERCEL_ANALYTICS === "true";
   return (
-    <html lang="zh-CN" className="h-full antialiased" data-scroll-behavior="smooth">
+    <html lang="zh-CN" className="h-full antialiased" data-scroll-behavior="smooth" suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: restoreColorTheme }} /></head>
       <body className="min-h-full"><PreferencesProvider>{children}</PreferencesProvider>{analyticsEnabled && <Analytics />}</body>
     </html>
   );

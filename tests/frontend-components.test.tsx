@@ -9,11 +9,14 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { PreferencesProvider, usePreferences } from "@/components/preferences";
+import { ColorThemeSwitch } from "@/components/color-theme-switch";
+import { restoreColorTheme } from "@/lib/color-theme";
 import { LinkReportDialog } from "@/components/link-report-dialog";
 import { sites } from "@/data/sites";
 import { StrictMode } from "react";
 import { DeadlineList } from "@/components/workspace-ui";
 import { posts } from "@/data/posts";
+import { studentSourceLinks } from "@/lib/source-priority";
 import { CampusWorkspace } from "@/components/campus-workspace";
 const pathnameState = vi.hoisted(() => ({ current: null as string | null }));
 vi.mock("next/navigation", () => ({
@@ -53,7 +56,26 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  delete document.documentElement.dataset.theme;
   window.history.replaceState({}, "", "/");
+});
+test("restores the original appearance preference and keeps both theme controls in sync", () => {
+  localStorage.setItem("scu24h.theme", "dark");
+  window.eval(restoreColorTheme);
+  expect(document.documentElement.dataset.theme).toBe("dark");
+
+  render(<><ColorThemeSwitch /><ColorThemeSwitch compact /></>);
+  const desktop = within(screen.getByRole("group", { name: "显示模式" }));
+  expect(desktop.getByRole("button", { name: "深色" }).getAttribute("aria-pressed")).toBe("true");
+
+  fireEvent.click(screen.getByRole("button", { name: "切换至浅色模式" }));
+  expect(desktop.getByRole("button", { name: "浅色" }).getAttribute("aria-pressed")).toBe("true");
+  expect(localStorage.getItem("scu24h.theme")).toBe("light");
+
+  fireEvent.click(desktop.getByRole("button", { name: "深色" }));
+  expect(screen.getByRole("button", { name: "切换至浅色模式" })).toBeTruthy();
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  expect(localStorage.getItem("scu24h.theme")).toBe("dark");
 });
 function Probe() {
   const { prefs, setPrefs } = usePreferences();
@@ -311,7 +333,20 @@ test("featured is a publication timeline with a separate deadline panel for stud
   ]);
   expect(within(panel).getByText("还剩 14 天")).toBeTruthy();
   const headings = screen.getAllByRole("heading", { level: 3 });
-  expect(headings.map((heading) => heading.textContent)).toEqual([expect.stringContaining("最美课堂笔记大赛"), expect.stringContaining("助学金学生申请通知")]);
+  expect(headings.map((heading) => heading.textContent)).toEqual([
+    expect.stringContaining("最美课堂笔记大赛"),
+    expect.stringContaining("助学金学生申请通知"),
+    expect.stringContaining("医保缴费通知"),
+  ]);
+  fireEvent.change(screen.getByRole("combobox", { name: "发布时间" }), { target: { value: "30" } });
+  const filteredHeadings = screen.getAllByRole("heading", { level: 3 });
+  expect(filteredHeadings.map((heading) => heading.textContent)).toEqual([
+    expect.stringContaining("最美课堂笔记大赛"),
+    expect.stringContaining("助学金学生申请通知"),
+  ]);
+  expect(within(panel).getAllByRole("link").map((link) => link.textContent)).toEqual([
+    expect.stringContaining("医保缴费通知"), expect.stringContaining("助学金学生申请通知"), expect.stringContaining("最美课堂笔记大赛"),
+  ]);
 });
 
 test("returning from feedback and mobile brand navigation stay synchronized with featured and reset scroll", async () => {
@@ -413,4 +448,188 @@ test("router pathname updates sync workspace view even when route props do not c
   fireEvent(window, new PopStateEvent("popstate"));
   expect(screen.getByRole("heading", { name: "科研竞赛" })).toBeTruthy();
   expect(scrollSpy).toHaveBeenCalledTimes(callsBeforePopstate);
+});
+
+test("featured shows top five official sources for all audiences and links to sites via unified navigation", async () => {
+  const fetchMock = vi.fn().mockRejectedValue(new Error("offline"));
+  vi.stubGlobal("fetch", fetchMock);
+  localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", onboardingComplete: true }));
+  window.history.replaceState({}, "", "/featured");
+  const base = { ...posts[0], publishedAt: "2026-10-14T09:00:00+08:00", deadlineAt: undefined, deadlineStatus: null };
+  const items = [
+    { ...base, id: "ug-post", sourceId: "jwc", source: "四川大学教务处", title: "本科生选课安排通知", audience: ["undergraduate"] as typeof posts[0]["audience"] },
+    { ...base, id: "grad-post", sourceId: "gs", source: "四川大学研究生院", title: "研究生选课安排通知", audience: ["graduate"] as typeof posts[0]["audience"] },
+  ];
+  render(<PreferencesProvider><CampusWorkspace view="featured" allSites={sites} initialFeed={{ posts: items, sources: [], lastUpdatedAt: base.publishedAt, source: "cache", rankingAvailable: false, nowIso: "2026-10-15T12:00:00+08:00" }} /></PreferencesProvider>);
+
+  const panel = await screen.findByRole("region", { name: "常用官方来源" });
+  const topFive = studentSourceLinks.slice(0, 5);
+  const sourceLinks = within(panel).getAllByRole("link").filter((link) => link.getAttribute("target") === "_blank");
+  expect(sourceLinks.map((link) => link.getAttribute("href"))).toEqual(topFive.map((item) => item.url));
+  expect(sourceLinks.map((link) => link.textContent)).toEqual(topFive.map((item) => expect.stringContaining(item.name)));
+  expect(within(panel).getByText("官网可能要求访问验证")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "本科生选课安排通知" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "研究生选课安排通知" })).toBeNull();
+
+  // Switching audience updates notice filtering while keeping all top five official sources discoverable
+  fireEvent.click(screen.getByRole("button", { name: "研究生" }));
+  expect(screen.getByRole("link", { name: "研究生选课安排通知" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "本科生选课安排通知" })).toBeNull();
+  expect(within(panel).getAllByRole("link").filter((link) => link.getAttribute("target") === "_blank").map((link) => link.getAttribute("href"))).toEqual(topFive.map((item) => item.url));
+
+  const feedRequests = () => fetchMock.mock.calls.filter(([url]) => url === "/api/posts").length;
+  const initialRequests = feedRequests();
+  const scrollSpy = vi.mocked(window.scrollTo);
+  scrollSpy.mockClear();
+
+  // Modifier click keeps native browser navigation
+  const allSourcesLink = within(panel).getByRole("link", { name: `全部 ${studentSourceLinks.length} 个来源` });
+  const cmdClick = new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true });
+  allSourcesLink.dispatchEvent(cmdClick);
+  expect(cmdClick.defaultPrevented).toBe(false);
+  expect(screen.getByRole("heading", { name: "精选" })).toBeTruthy();
+
+  // Normal click uses P1 unified navigation, expands all 17 sources directly, resets scroll, and popstate returns without forced scroll reset
+  fireEvent.click(allSourcesLink);
+  expect(window.location.pathname).toBe("/sites");
+  expect(screen.getByRole("heading", { name: "校园网站导航" })).toBeTruthy();
+  const directory = screen.getByRole("region", { name: "官方来源目录" });
+  expect(within(directory).getByRole("button", { name: "收起其余来源" }).getAttribute("aria-expanded")).toBe("true");
+  expect(within(directory).getAllByRole("link")).toHaveLength(studentSourceLinks.length);
+  expect(scrollSpy).toHaveBeenCalledTimes(1);
+  expect(scrollSpy).toHaveBeenLastCalledWith({ top: 0, left: 0, behavior: "instant" });
+
+  // Navigating to /sites via regular sidebar navigation keeps the directory collapsed by default
+  fireEvent.click(screen.getAllByRole("link", { name: "精选" })[0]);
+  fireEvent.click(screen.getAllByRole("link", { name: "校园网站" })[0]);
+  const collapsedDirectory = screen.getByRole("region", { name: "官方来源目录" });
+  expect(within(collapsedDirectory).getByRole("button", { name: `展开其余 ${studentSourceLinks.length - 5} 个来源` }).getAttribute("aria-expanded")).toBe("false");
+  expect(within(collapsedDirectory).getAllByRole("link")).toHaveLength(5);
+
+  const callsBeforePopstate = scrollSpy.mock.calls.length;
+  window.history.replaceState({}, "", "/featured");
+  fireEvent(window, new PopStateEvent("popstate"));
+  expect(screen.getByRole("heading", { name: "精选" })).toBeTruthy();
+  expect(scrollSpy).toHaveBeenCalledTimes(callsBeforePopstate);
+  expect(feedRequests()).toBe(initialRequests);
+});
+
+test("sites default view exposes expandable 17-source directory without polluting filters, and mobile drawer exposes restricted sources", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", onboardingComplete: true }));
+  render(<PreferencesProvider><CampusWorkspace view="sites" allSites={sites} initialFeed={{ posts, sources: [], lastUpdatedAt: posts[0].updatedAt, source: "cache", rankingAvailable: false, nowIso: "2026-10-15T12:00:00+08:00" }} /></PreferencesProvider>);
+
+  const directory = await screen.findByRole("region", { name: "官方来源目录" });
+  expect(within(directory).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(studentSourceLinks.slice(0, 5).map((item) => item.url));
+
+  const toggle = within(directory).getByRole("button", { name: `展开其余 ${studentSourceLinks.length - 5} 个来源` });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  const allDirectoryLinks = within(directory).getAllByRole("link");
+  expect(allDirectoryLinks).toHaveLength(studentSourceLinks.length);
+  expect(allDirectoryLinks.map((link) => link.getAttribute("href"))).toEqual(studentSourceLinks.map((item) => item.url));
+  expect(within(directory).getAllByText("官网可能要求访问验证")).toHaveLength(2);
+
+  // Searching or switching to favorites hides the default directory and keeps counts unpolluted
+  const siteSearch = screen.getByRole("textbox", { name: "搜索校园网站" });
+  fireEvent.change(siteSearch, { target: { value: "图书馆" } });
+  expect(screen.queryByRole("region", { name: "官方来源目录" })).toBeNull();
+  expect(screen.getByText("1 个入口")).toBeTruthy();
+  fireEvent.change(siteSearch, { target: { value: "" } });
+  expect(screen.getByRole("region", { name: "官方来源目录" })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "我的收藏" }));
+  expect(screen.queryByRole("region", { name: "官方来源目录" })).toBeNull();
+  expect(screen.getByText("0 个入口")).toBeTruthy();
+
+  // Mobile settings drawer provides direct access to restricted sources
+  fireEvent.click(screen.getByRole("button", { name: "打开身份设置" }));
+  const mobileDialog = screen.getByRole("dialog", { name: "身份设置" });
+  const restrictedLinks = within(mobileDialog).getAllByRole("link");
+  expect(restrictedLinks.map((link) => link.getAttribute("href"))).toEqual([
+    studentSourceLinks.find((item) => item.id === "gs")!.url,
+    studentSourceLinks.find((item) => item.id === "tuanwei")!.url,
+  ]);
+  expect(within(mobileDialog).getAllByText("官网可能要求访问验证")).toHaveLength(2);
+});
+
+test("timeline and sections sort source filters by student priority while preserving low-frequency sources and chronological order", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", onboardingComplete: true }));
+  const base = { ...posts[0], audience: ["all"] as typeof posts[0]["audience"], deadlineAt: undefined, deadlineStatus: null };
+  const items = [
+    { ...base, id: "jwc-older", sourceId: "jwc", source: "四川大学教务处", category: "教务学习" as const, title: "教务处较早通知", publishedAt: "2026-10-14T08:00:00+08:00" },
+    { ...base, id: "logistics-newer", sourceId: "logistics", source: "四川大学后勤保障部", category: "生活服务" as const, title: "后勤保障部最新通知", publishedAt: "2026-10-14T11:00:00+08:00" },
+    { ...base, id: "unknown-source", sourceId: "custom-college", source: "自定义学院", category: "生活服务" as const, title: "未知来源通知", publishedAt: "2026-10-14T09:00:00+08:00" },
+  ];
+  render(<PreferencesProvider><CampusWorkspace view="timeline" allSites={sites} initialFeed={{ posts: items, sources: [], lastUpdatedAt: items[1].publishedAt, source: "cache", rankingAvailable: false, nowIso: "2026-10-15T12:00:00+08:00" }} /></PreferencesProvider>);
+
+  const expectedOrder = ["all", ...studentSourceLinks.map((item) => item.id), "custom-college"];
+  const timelineSourceSelect = await screen.findByRole("combobox", { name: "来源" }) as HTMLSelectElement;
+  expect([...timelineSourceSelect.options].map((option) => option.value)).toEqual(expectedOrder);
+
+  // Full timeline stays chronological regardless of source priority
+  const logisticsLink = screen.getByRole("link", { name: "后勤保障部最新通知" });
+  const jwcLink = screen.getByRole("link", { name: "教务处较早通知" });
+  expect(logisticsLink.compareDocumentPosition(jwcLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  // Low-frequency source filter works in both timeline and focused section view
+  fireEvent.change(timelineSourceSelect, { target: { value: "logistics" } });
+  expect(screen.getByRole("link", { name: "后勤保障部最新通知" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "教务处较早通知" })).toBeNull();
+
+  fireEvent.click(screen.getAllByRole("link", { name: "分板块" })[0]);
+  const lifeCard = screen.getByText("校园生活").closest("section")!;
+  fireEvent.click(within(lifeCard).getByRole("link", { name: "查看更多" }));
+  const sectionSourceSelect = screen.getByRole("combobox", { name: "来源" }) as HTMLSelectElement;
+  expect([...sectionSourceSelect.options].map((option) => option.value)).toEqual(expectedOrder);
+  expect(screen.getByRole("link", { name: "后勤保障部最新通知" })).toBeTruthy();
+});
+
+test("featured defaults to all publication times for ongoing events and upcoming deadlines, while timeline and sections keep 30-day default", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", onboardingComplete: true }));
+  const base = { ...posts[0], audience: ["all"] as typeof posts[0]["audience"], deadlineAt: undefined, deadlineStatus: null };
+  const items = [
+    { ...base, id: "old-ongoing-event", sourceId: "campus-events", source: "四川大学校园活动预告", category: "生活服务" as const, contentKind: "event" as const, title: "跨月校园科技文化展", publishedAt: "2026-08-20T09:00:00+08:00", eventStartAt: "2026-09-01T09:00:00+08:00", eventEndAt: "2026-10-30T17:00:00+08:00" },
+    { ...base, id: "old-upcoming-deadline", sourceId: "jwc", source: "四川大学教务处", category: "教务学习" as const, contentKind: "notice" as const, title: "四六级补报名学生确认通知", publishedAt: "2026-08-15T09:00:00+08:00", deadlineStatus: "confirmed" as const, deadlineAt: "2026-10-20T18:00:00+08:00" },
+    { ...base, id: "old-stale-notice", sourceId: "jwc", source: "四川大学教务处", category: "教务学习" as const, contentKind: "notice" as const, title: "较早选课说明通知", publishedAt: "2026-08-10T09:00:00+08:00" },
+    { ...base, id: "recent-notice", sourceId: "xgb", source: "四川大学党委学生工作部", category: "校园办事" as const, contentKind: "notice" as const, title: "本科生奖学金评定通知", publishedAt: "2026-10-12T09:00:00+08:00" },
+  ];
+  render(<PreferencesProvider><CampusWorkspace view="featured" allSites={sites} initialFeed={{ posts: items, sources: [], lastUpdatedAt: items[3].publishedAt, source: "cache", rankingAvailable: false, nowIso: "2026-10-15T12:00:00+08:00" }} /></PreferencesProvider>);
+
+  const featuredTimeSelect = await screen.findByRole("combobox", { name: "发布时间" }) as HTMLSelectElement;
+  expect(featuredTimeSelect.value).toBe("all");
+  const featuredHeadings = () => screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
+  expect(featuredHeadings()).toEqual([
+    expect.stringContaining("本科生奖学金评定通知"),
+    expect.stringContaining("跨月校园科技文化展"),
+    expect.stringContaining("四六级补报名学生确认通知"),
+  ]);
+  expect(screen.queryByRole("link", { name: /较早选课说明通知/ })).toBeNull();
+
+  // Manual time selection filters Featured without affecting the separate deadline panel
+  fireEvent.change(featuredTimeSelect, { target: { value: "30" } });
+  expect(featuredHeadings()).toEqual([expect.stringContaining("本科生奖学金评定通知")]);
+  const deadlinePanel = screen.getByRole("region", { name: "即将截止的学生事项" });
+  expect(within(deadlinePanel).getByRole("link", { name: /四六级补报名学生确认通知/ })).toBeTruthy();
+
+  // Restoring Featured to "all" does not alter Timeline or Sections default 30-day window
+  fireEvent.change(featuredTimeSelect, { target: { value: "all" } });
+  expect(featuredHeadings()).toHaveLength(3);
+
+  fireEvent.click(screen.getAllByRole("link", { name: "全部动态" })[0]);
+  const timelineTimeSelect = screen.getByRole("combobox", { name: "发布时间" }) as HTMLSelectElement;
+  expect(timelineTimeSelect.value).toBe("30");
+  expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual([
+    expect.stringContaining("本科生奖学金评定通知"),
+  ]);
+
+  fireEvent.click(screen.getAllByRole("link", { name: "分板块" })[0]);
+  const studyCard = screen.getByText("教务学习").closest("section")!;
+  fireEvent.click(within(studyCard).getByRole("link", { name: "查看更多" }));
+  const sectionTimeSelect = screen.getByRole("combobox", { name: "发布时间" }) as HTMLSelectElement;
+  expect(sectionTimeSelect.value).toBe("30");
+  expect(screen.queryByRole("link", { name: /四六级补报名学生确认通知/ })).toBeNull();
 });
