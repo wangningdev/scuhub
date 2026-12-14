@@ -1,11 +1,14 @@
 .adm-auth-shell,
 .adm-workspace {
   color-scheme: inherit;
-  --adm-brand: #D70015;
-  --adm-brand-hover: #B80012;
-  --adm-brand-soft: rgba(215, 0, 21, 0.09);
-  --adm-blue: #D70015;
-  --adm-blue-soft: rgba(215, 0, 21, 0.10);
+  --adm-brand: #9A0000;
+  --adm-brand-hover: #7D0000;
+  --adm-brand-fill: #9A0000;
+  --adm-brand-fill-hover: #7D0000;
+  --adm-brand-soft: rgba(154, 0, 0, 0.08);
+  --adm-brand-border: rgba(154, 0, 0, 0.24);
+  --adm-blue: #9A0000;
+  --adm-blue-soft: rgba(154, 0, 0, 0.10);
   --adm-green: #248A3D;
   --adm-green-soft: rgba(52, 199, 89, 0.14);
   --adm-amber: #C93400;
@@ -21,7 +24,7 @@
   --adm-muted: #86868B;
   --adm-line: #E0E0E0;
   --adm-line-strong: #E0E0E0;
-  --adm-soft: rgba(215, 0, 21, 0.09);
+  --adm-soft: rgba(154, 0, 0, 0.08);
   --adm-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.08);
   --adm-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.07), 0 0 1px rgba(0, 0, 0, 0.08);
   --adm-shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.14), 0 0 1px rgba(0, 0, 0, 0.1);
@@ -36,11 +39,14 @@
 html[data-theme="dark"] .adm-auth-shell,
 html[data-theme="dark"] .adm-workspace {
   color-scheme: dark;
-  --adm-brand: #FF453A;
-  --adm-brand-hover: #FF6961;
-  --adm-brand-soft: rgba(255, 69, 58, 0.16);
-  --adm-blue: #FF453A;
-  --adm-blue-soft: rgba(255, 69, 58, 0.16);
+  --adm-brand: #F57878;
+  --adm-brand-hover: #FF8F8F;
+  --adm-brand-fill: #A50808;
+  --adm-brand-fill-hover: #BD1212;
+  --adm-brand-soft: rgba(165, 8, 8, 0.22);
+  --adm-brand-border: rgba(245, 120, 120, 0.40);
+  --adm-blue: #F57878;
+  --adm-blue-soft: rgba(165, 8, 8, 0.22);
   --adm-green: #30D158;
   --adm-green-soft: rgba(48, 209, 88, 0.18);
   --adm-amber: #FF9F0A;
@@ -56,7 +62,7 @@ html[data-theme="dark"] .adm-workspace {
   --adm-muted: #86868B;
   --adm-line: rgba(255, 255, 255, 0.12);
   --adm-line-strong: #333336;
-  --adm-soft: rgba(255, 69, 58, 0.16);
+  --adm-soft: rgba(165, 8, 8, 0.22);
   --adm-shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.38), 0 0 1px rgba(255, 255, 255, 0.08);
   --adm-shadow-md: 0 14px 36px rgba(0, 0, 0, 0.48), 0 0 1px rgba(255, 255, 255, 0.1);
   --adm-shadow-lg: 0 28px 72px rgba(0, 0, 0, 0.68), 0 0 1px rgba(255, 255, 255, 0.14);
@@ -66,11 +72,14 @@ html[data-theme="dark"] .adm-workspace {
   html:not([data-theme="light"]) .adm-auth-shell,
   html:not([data-theme="light"]) .adm-workspace {
     color-scheme: dark;
-    --adm-brand: #FF453A;
-    --adm-brand-hover: #FF6961;
-    --adm-brand-soft: rgba(255, 69, 58, 0.16);
-    --adm-blue: #FF453A;
-    --adm-blue-soft: rgba(255, 69, 58, 0.16);
+    --adm-brand: #F57878;
+    --adm-brand-hover: #FF8F8F;
+    --adm-brand-fill: #A50808;
+    --adm-brand-fill-hover: #BD1212;
+    --adm-brand-soft: rgba(165, 8, 8, 0.22);
+    --adm-brand-border: rgba(245, 120, 120, 0.40);
+    --adm-blue: #F57878;
+    --adm-blue-soft: rgba(165, 8, 8, 0.22);
     --adm-green: #30D158;
     --adm-green-soft: rgba(48, 209, 88, 0.18);
     --adm-amber: #FF9F0A;
@@ -86,7 +95,7 @@ html[data-theme="dark"] .adm-workspace {
     --adm-muted: #86868B;
     --adm-line: rgba(255, 255, 255, 0.12);
     --adm-line-strong: #333336;
-    --adm-soft: rgba(255, 69, 58, 0.16);
+    --adm-soft: rgba(165, 8, 8, 0.22);
     --adm-shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.38), 0 0 1px rgba(255, 255, 255, 0.08);
     --adm-shadow-md: 0 14px 36px rgba(0, 0, 0, 0.48), 0 0 1px rgba(255, 255, 255, 0.1);
     --adm-shadow-lg: 0 28px 72px rgba(0, 0, 0, 0.68), 0 0 1px rgba(255, 255, 255, 0.14);
@@ -127,7 +136,7 @@ html[data-theme="dark"] .adm-workspace {
   height: 40px;
   border-radius: 11px;
   color: #fff;
-  background: #D70015;
+  background: var(--adm-brand-fill);
   font-size: 21px;
   font-weight: 700;
   flex-shrink: 0;
@@ -408,14 +417,14 @@ html[data-theme="dark"] .adm-workspace {
 }
 
 .adm-button-primary {
-  background: var(--adm-brand);
+  background: var(--adm-brand-fill);
   color: #fff;
   border: 0.5px solid transparent;
   box-shadow: none;
 }
 
 .adm-button-primary:hover {
-  background: var(--adm-brand-hover);
+  background: var(--adm-brand-fill-hover);
 }
 
 .adm-metrics {
@@ -626,7 +635,7 @@ html[data-theme="dark"] .adm-workspace {
   display: block;
   width: 18px;
   max-width: 45%;
-  background: #D70015;
+  background: var(--adm-brand-fill);
   border-radius: 5px 5px 0 0;
   min-height: 0;
   transition: height 220ms var(--adm-ease);
@@ -1006,7 +1015,7 @@ html[data-theme="dark"] .adm-workspace {
   background: var(--adm-soft);
   color: var(--adm-brand);
   padding: 11px 14px;
-  border: 0.5px solid rgba(215, 0, 21, 0.22);
+  border: 0.5px solid var(--adm-brand-border);
   border-radius: 12px;
   font-size: 12.5px;
   line-height: 1.7;

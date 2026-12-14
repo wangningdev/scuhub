@@ -1,8 +1,8 @@
-import { prepareBrowserSourceImport } from "../../src/lib/browser-source-import";
-import { parseServerSource, serverSourceConfig, callCrawlerRpc, crawlServerSource } from "../../src/lib/server-crawler";
+import { parseBrowserList, prepareBrowserSourceImport } from "../../src/lib/browser-source-import";
+import { serverSourceConfig, callCrawlerRpc, crawlServerSource } from "../../src/lib/server-crawler";
 import { publishAutomaticDeadlines } from "../../src/lib/automatic-deadlines";
 
-export { prepareBrowserSourceImport, parseServerSource, serverSourceConfig, crawlServerSource };
+export { prepareBrowserSourceImport, parseBrowserList, serverSourceConfig, crawlServerSource };
 
 export async function publishSnapshot(snapshot) {
   const prepared = prepareBrowserSourceImport(snapshot);

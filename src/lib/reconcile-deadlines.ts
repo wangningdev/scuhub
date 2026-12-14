@@ -11,6 +11,7 @@ export async function reconcilePendingDeadlines(apply = false, all = false) {
   async function readPage(start: number) {
     let query = db.from("posts")
       .select("id,source_id,title,url,published_at,published_precision,fingerprint,manual_overrides")
+      .in("source_id", enabledSourceIds)
       .eq("status", "published");
     if (!all) query = query.eq("deadline_status", "pending");
     const { data, error } = await query.order("published_at", { ascending: false }).order("id").range(start, start + 199)

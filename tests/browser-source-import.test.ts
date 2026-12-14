@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { prepareBrowserSourceImport } from "@/lib/browser-source-import";
+import { parseBrowserList, prepareBrowserSourceImport } from "@/lib/browser-source-import";
 
 const now = new Date("2026-10-14T03:00:00.000Z");
 const title = "研究生转专业公示（2026-2027学年秋季学期）";
@@ -7,8 +7,15 @@ const url = "https://gs.scu.edu.cn/info/1092/6459.htm";
 const item = (href = "info/1092/6459.htm") => `<li><span class="fr gay">2026-10-10</span><a href="${href}" title="${title}">[通知公告]${title}</a></li>`;
 const list = (items = item()) => `<div class="notlic fr"><div class="hd"><ul>${items}</ul></div></div>`;
 const detail = (date = "2026-10-10 09:30") => `<meta name="PubDate" content="${date}"><div class="v_news_content">经学生本人申请，转出转入学院同意，研究生院审核，现将研究生转专业结果予以公示，请及时查看通知。地点为望江校区。</div>`;
-const source = (listHtml = list(), details: unknown[] = [{ url, html: detail() }]) => ({ id: "gs", listHtml, details });
+const source = (listHtml = list(), details: unknown[] = [{ url, html: detail() }]) => ({ id: "gs", listUrl: "https://gs.scu.edu.cn/", listHtml, details });
 const snapshot = (sources: unknown[] = [source()], capturedAt = "2026-10-14T02:59:00.000Z") => ({ capturedAt, sources });
+
+test.each(["https://gs.scu.edu.cn/pygz.htm", "https://gs.scu.edu.cn/info/1092/6459.htm", undefined])(
+  "local browser and manual snapshots reject a non-announcement list %s", listUrl => {
+    expect(() => parseBrowserList("gs", listUrl, list())).toThrow("browser_source_invalid_list_gs");
+    expect(() => prepareBrowserSourceImport(snapshot([{ ...source(), listUrl }]), now)).toThrow("browser_source_invalid_list_gs");
+  },
+);
 
 test("public browser imports keep exact official publication and existing classification without inventing overrides", () => {
   const result = prepareBrowserSourceImport(snapshot(), now);
@@ -39,6 +46,13 @@ test("browser snapshot imports accept only the explicitly supported sources", ()
   expect(() => prepareBrowserSourceImport(snapshot([{ ...source(), id: "jwc" }]), now)).toThrow("browser_snapshot_invalid_source");
   expect(() => prepareBrowserSourceImport(snapshot([source(), source()]), now)).toThrow("browser_snapshot_duplicate_source");
 });
+
+test.each(["mental-health", "press", "logistics", "security", "archives", "finance"])(
+  "manual snapshot import rejects stopped source %s before persistence",
+  (id) => {
+    expect(() => prepareBrowserSourceImport(snapshot([{ ...source(), id }]), now)).toThrow("browser_snapshot_invalid_source");
+  },
+);
 
 test("career browser snapshots require a matching official detail and publication date", () => {
   const careerUrl = "https://jy.scu.edu.cn/index/index/newsdetail.html?data=MQ";

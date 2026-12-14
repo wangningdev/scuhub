@@ -26,6 +26,8 @@ test("rejects headings, gibberish, mismatched evidence and a foreign source URL"
   const row = candidate();
   for (const name of ["二、校园文化活动", "二 、 校园文化活动", "AAALNRV", "EN 4 7 MAp _7 二 一二人人", "秀作品展(周一闭馆,9.28正常", "不存在的讲座名称"]) expect(automaticEventDecision({ ...row, name })).toBeNull();
   expect(automaticEventDecision({ ...row, source_article_url: "https://evil.example/event" })).toBeNull();
+  expect(automaticEventDecision({ ...row, source_id: "finance", source_article_url: "https://scufd.scu.edu.cn/info/1017/4696.htm" })).toBeNull();
+  expect(automaticEventDecision({ ...row, source_article_title: "体育场馆开放安排（冬季）" })).toBeNull();
 });
 test("does not publish a legacy alias alongside its rebuilt canonical event", async () => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");

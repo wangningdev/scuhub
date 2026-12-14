@@ -1,16 +1,23 @@
 import { afterAll,beforeAll,expect,test } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
+import { sourceRegistrationRows, stoppedSourceIds } from "@/data/sources";
 const db=new PGlite();
-beforeAll(async()=>{
-  await db.exec("create role anon; create role authenticated; create role service_role;");
-  await db.exec(readFileSync("supabase/migrations/202609030001_initial.sql","utf8").replace("create extension if not exists pgcrypto;",""));
-  await db.exec(readFileSync("supabase/migrations/202609070001_production_safety.sql","utf8"));
-  await db.exec(readFileSync("supabase/migrations/202609080001_workspace_redesign.sql","utf8"));
-  await db.exec(readFileSync("supabase/migrations/202609090001_content_deepening.sql","utf8"));
-  await db.exec(readFileSync("supabase/migrations/202609090002_public_service_sources.sql","utf8"));
-  await db.exec(readFileSync("supabase/migrations/202609090003_more_student_sources.sql","utf8"));
-},30000);
+const scopeMigration = readFileSync("supabase/migrations/202612140001_collection_source_scope.sql", "utf8");
+async function installPreviousSchema(database: PGlite) {
+  await database.exec("create role anon; create role authenticated; create role service_role;");
+  for (const migration of [
+    "202609030001_initial", "202609070001_production_safety", "202609080001_workspace_redesign",
+    "202609090001_content_deepening", "202609090002_public_service_sources", "202609090003_more_student_sources",
+    "202610150001_admin_feedback_analytics",
+  ]) {
+    await database.exec(readFileSync(`supabase/migrations/${migration}.sql`, "utf8").replace("create extension if not exists pgcrypto;", ""));
+  }
+}
+beforeAll(async () => {
+  await installPreviousSchema(db);
+  await db.exec(scopeMigration);
+}, 30000);
 afterAll(()=>db.close());
 test("anonymous role cannot execute privileged functions",async()=>{
   const {rows}=await db.query<{allowed:boolean}>("select has_function_privilege('anon','public.submit_link_report(text,text,text,text)','execute') as allowed");
@@ -79,3 +86,51 @@ test("new validated notices can be published by the production crawler",async()=
   await db.query("select public.finish_crawl('xgb',$1,$2::jsonb,null,true)",[token,JSON.stringify([record])]);
   expect((await db.query<{status:string}>("select status from posts where fingerprint=$1",[record.fingerprint])).rows[0].status).toBe("published");
 });
+
+async function verifyScope(database: PGlite) {
+  const { rows } = await database.query<(typeof sourceRegistrationRows)[number]>(`select id,name,list_url,parser,default_category,default_audience,enabled
+    from sources where id <> 'unrelated' order by id`);
+  expect(rows).toEqual([...sourceRegistrationRows].sort((a,b) => a.id.localeCompare(b.id)));
+  expect(rows.filter(row => row.enabled)).toHaveLength(11);
+  for (const id of stoppedSourceIds) {
+    expect((await database.query("select public.acquire_crawl($1) as token", [id])).rows).toEqual([{ token: null }]);
+  }
+  for (const id of ["gs", "tuanwei"]) {
+    expect((await database.query<{token: string | null}>("select public.acquire_crawl($1) as token", [id])).rows[0].token).toBeTruthy();
+  }
+}
+
+test("fresh installation applies the complete migration chain including the restored restricted adapters", async () => {
+  await verifyScope(db);
+});
+
+test("upgrading a live 17-source catalog is repeatable and preserves history and unrelated rows", async () => {
+  const legacy = new PGlite();
+  try {
+    await installPreviousSchema(legacy);
+    await legacy.exec("update sources set enabled=true, consecutive_failures=3, last_success_at='2026-09-01T00:00:00Z'");
+    expect((await legacy.query("select id from sources where enabled")).rows).toHaveLength(17);
+    await legacy.exec(`insert into sources(id,name,list_url,parser,default_category,enabled)
+      values('unrelated','其他来源','https://example.test/','custom','生活服务',true);
+      insert into posts(title,url,source_id,source_name,category,audience,published_at,fingerprint,manual_overrides)
+      select '历史通知',list_url,id,name,default_category,default_audience,now(),repeat(md5(id),2),array['title'] from sources;
+      insert into crawl_runs(source_id,started_at,finished_at,status,discovered_count)
+      select id,now()-interval '1 hour',now(),'success',1 from sources;`);
+    const history = async () => ({
+      posts: (await legacy.query<{source_id:string; source_name:string}>("select * from posts order by source_id")).rows,
+      runs: (await legacy.query("select * from crawl_runs order by source_id")).rows,
+      unrelated: (await legacy.query("select * from sources where id='unrelated'")).rows,
+      status: (await legacy.query("select id,last_success_at,consecutive_failures from sources order by id")).rows,
+    });
+    const before = await history();
+    expect(before.posts.find(post => post.source_id === "campus-events")?.source_name).toBe("四川大学校园活动预告");
+    await legacy.exec(scopeMigration);
+    const once = await legacy.query("select * from sources order by id");
+    await legacy.exec(scopeMigration);
+    expect((await legacy.query("select * from sources order by id")).rows).toEqual(once.rows);
+    expect(await history()).toEqual(before);
+    await verifyScope(legacy);
+  } finally {
+    await legacy.close();
+  }
+}, 30000);

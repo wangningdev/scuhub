@@ -14,7 +14,13 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: "万事屋｜个人信息小站", description: "个人整理的校园公开通知、近期截止和常用网站，一处快速找到。" },
 };
 
-export const viewport: Viewport = { colorScheme: "light dark" };
+export const viewport: Viewport = {
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#9a0000" },
+    { media: "(prefers-color-scheme: dark)", color: "#1d1d1f" },
+  ],
+};
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   const analyticsEnabled = process.env.NEXT_PUBLIC_ENABLE_VERCEL_ANALYTICS === "true";

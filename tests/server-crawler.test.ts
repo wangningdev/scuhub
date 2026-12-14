@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
-import { extractEventCandidatesFromOcr, extractHtmlBody, fetchNoticeDeadline, fetchServerSource, parseOfficialPublication, parseServerSource, parseVisibleViewCounter, summarizeBody, enabledSourceIds, serverSourceConfig } from "@/lib/server-crawler";
+import { sources } from "@/data/sources";
+import { crawlServerSource, extractEventCandidatesFromOcr, extractHtmlBody, fetchNoticeDeadline, fetchOfficialPublication, fetchServerSource, parseOfficialPublication, parseServerSource, parseVisibleViewCounter, shouldRecognizeCampusEventImages, summarizeBody, enabledSourceIds, serverSourceConfig } from "@/lib/server-crawler";
 
 test("library Vue article JSON is read as content without running script code", () => {
   const data = { engineInstanceId: 12827113, title: "培训报名", content: "<p>图书馆培训面向全校学生开放，请于2026年10月20日18时前完成报名。</p>" };
@@ -12,8 +13,6 @@ test("an unreadable PDF or image body never authorizes clearing a stored deadlin
     await expect(fetchNoticeDeadline("library-feed", { title: "公开通知", url: "https://lib.scu.edu.cn/engine2/d/1", published_at: "2026-10-01T00:00:00+08:00", published_precision: "date", fingerprint: "a".repeat(64) })).rejects.toThrow("deadline_source_unavailable");
   } finally { vi.unstubAllGlobals(); }
 });
-import { sources } from "@/data/sources";
-
 const samples = {
   jwc: `<div class="tz-list"><li><a href="info/1069/10790.htm"><div class="date"><p>09/07</p><span>2026</span></div><div class="text"><p>关于2026级本科新生选课和课表查询的通知</p></div></a></li></div>`,
   xgb: `<li class="news-list"><a href="../info/1003/5837.htm" title="关于开展2026-2027学年本科生学费减免工作的通知"><p class="date">07</p><p class="year-month">2026-09</p><p class="title">学费减免</p></a></li>`,
@@ -29,23 +28,8 @@ test("competition deadline keeps the official API's exact cutoff", async () => {
     const notice = await fetchNoticeDeadline("competition", { title: "竞赛报名", url: "https://xkjs.scu.edu.cn/home/competition/detail?competitionId=471", published_at: "2026-10-01T00:00:00+08:00", published_precision: "date", fingerprint: "a".repeat(64) });
     expect(notice.deadline_at).toBe(cutoff);
     expect(notice.deadline_checked).toBe(true);
+    expect(request).toHaveBeenCalledWith("https://xkjs.scu.edu.cn/prod-api/home/notice/detail?competitionId=471", expect.anything());
   } finally { request.mockRestore(); }
-});
-
-test.each([
-  ["press", "press.scu.edu.cn", "关于本科生教材领取工作的通知"],
-  ["security", "bwc.scu.edu.cn", "关于校外来访人员进校时段公告"],
-  ["archives", "archives.scu.edu.cn", "关于毕业生档案转递工作的通知"],
-  ["mental-health", "xljkjyzx.scu.edu.cn", "新学期心理咨询服务预约通知"],
-] as const)("%s discovers only local service notices without inventing a publication year", (id, host, title) => {
-  const row = (href: string, text: string) => `<ul class="list_con"><li><div class="article_list"><a href="${href}" title="${text}">${text}</a></div></li></ul>`;
-  const valid = row(`https://${host}/info/1004/1000.htm`, title);
-  const input = valid + valid + row("https://evil.example/info/1004/1000.htm", title) + row(`https://${host}/info/1004/1001.htm`, `${title}采购公告`);
-  expect(parseServerSource(id, input)).toHaveLength(1);
-  expect(parseServerSource(id, input)[0].published_at).toBe("");
-  expect(parseOfficialPublication(id, '<meta name="PubDate" content="2025-12-11 17:06">')).toEqual({ publishedAt: "2025-12-11T09:06:00.000Z", precision: "datetime" });
-  expect(() => parseServerSource(id, "<html>maintenance</html>")).toThrow("list_structure_unrecognized");
-  expect(parseServerSource(id, row(`https://${host}/info/1004/1001.htm`, "项目采购公告"))).toEqual([]);
 });
 
 for (const [sourceId, html] of Object.entries(samples)) {
@@ -72,6 +56,15 @@ test("graduate-school adapter reads the announcement tab without collecting unre
   expect(parseOfficialPublication("gs", '<meta name="PubDate" content="2026-10-10 09:30">')).toEqual({ publishedAt: "2026-10-10T01:30:00.000Z", precision: "datetime" });
 });
 
+test("graduate school list fetch rejects a same-host redirect to the training page", async () => {
+  const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 302, headers: { location: "/pygz.htm" } }));
+  try {
+    await expect(fetchServerSource("gs")).rejects.toThrow("blocked_redirect");
+    expect(request).toHaveBeenCalledOnce();
+    expect(request.mock.calls[0][0]).toBe("https://gs.scu.edu.cn/");
+  } finally { request.mockRestore(); }
+});
+
 test("youth-league adapter validates Chinese list dates and official detail publication times", () => {
   const item = (url: string, date: string) => `<li class="hvr-underline-from-left"><time>${date}</time><a href="${url}" title="关于开展校园志愿服务招募工作的通知">关于开展校园志愿服务招募工作的通知</a></li>`;
   const input = `<main class="innerbox"><ul>${item("../info/1004/28674.htm", "2026年10月13日")}${item("../info/1004/28675.htm", "2026年9月8日")}${item("../info/1004/28676.htm", "2026年2月30日")}${item("https://evil.example/info/1004/28677.htm", "2026年10月13日")}</ul></main>`;
@@ -83,13 +76,64 @@ test("youth-league adapter validates Chinese list dates and official detail publ
 });
 
 test("new sources are registered with working adapters and reject access-verification pages", () => {
-  expect(enabledSourceIds).toHaveLength(17);
+  expect(enabledSourceIds).toHaveLength(11);
   expect(sources.filter((source) => source.enabled).map((source) => source.id).sort()).toEqual([...enabledSourceIds].sort());
   for (const id of ["gs", "tuanwei"] as const) {
     expect(sources.find((source) => source.id === id)).toMatchObject({ listUrl: serverSourceConfig[id].url, parser: id, enabled: true });
     expect(() => parseServerSource(id, '<html><body>访问验证<script>challenge()</script></body></html>')).toThrow("list_structure_unrecognized");
   }
 });
+
+test("the active collection catalog matches all requested URLs and retains the complete stopped set", () => {
+  const expectedUrls = {
+    jwc: "https://jwc.scu.edu.cn/tzgg.htm",
+    gs: "https://gs.scu.edu.cn/",
+    xgb: "https://xgb.scu.edu.cn/index/tzgg.htm",
+    ygb: "https://ygb.scu.edu.cn/tzgg.htm",
+    career: "https://jy.scu.edu.cn/index/index/newslist.html?data=MQ",
+    tuanwei: "https://tuanwei.scu.edu.cn/index/gg.htm",
+    kyy: "https://kyy.scu.edu.cn/index/kyxm_tzgg.htm",
+    "campus-events": "https://pe.scu.edu.cn/index/tzgg.htm",
+    "library-feed": "https://lib.scu.edu.cn/engine2/general/more?appId=12172124&websiteId=949080&wfwfid=23112&pageId=2299562&typeId=32063411&currentBranch=0",
+    health: "https://xyy.scu.edu.cn/xsyb/zxzc.htm",
+    competition: "https://xkjs.scu.edu.cn/prod-api/home/notice/list?pageNum=1&pageSize=30",
+  } as const;
+  expect(Object.keys(expectedUrls).sort()).toEqual([...enabledSourceIds].sort());
+  expect(Object.keys(serverSourceConfig).sort()).toEqual(Object.keys(expectedUrls).sort());
+  for (const [id, url] of Object.entries(expectedUrls)) {
+    expect(serverSourceConfig[id as keyof typeof serverSourceConfig].url).toBe(url);
+    expect(sources.find((source) => source.id === id)).toMatchObject({ listUrl: url, enabled: true });
+  }
+  expect(Object.fromEntries(sources.filter(source => !source.enabled).map(source => [source.id, source.listUrl]))).toEqual({
+    "mental-health": "https://xljkjyzx.scu.edu.cn/homePageList.jsp?urltype=tree.TreeTempUrl&wbtreeid=1102",
+    press: "https://press.scu.edu.cn/tzgg.htm",
+    logistics: "https://hqbzb.scu.edu.cn/tzgg/zytz.htm",
+    security: "https://bwc.scu.edu.cn/tzgg.htm",
+    archives: "https://archives.scu.edu.cn/zxxx.htm",
+    finance: "https://scufd.scu.edu.cn/xwgg.htm",
+  });
+  expect(sources.find((source) => source.id === "finance")).toMatchObject({
+    name: "四川大学财务处学生服务", listUrl: "https://scufd.scu.edu.cn/xwgg.htm", enabled: false,
+  });
+});
+
+test.each(["mental-health", "press", "logistics", "security", "archives", "finance"] as const)(
+  "%s has no crawler, publication, parser, or deadline request path",
+  async (sourceId) => {
+    const request = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected request"));
+    const id = sourceId as keyof typeof serverSourceConfig;
+    expect(() => parseServerSource(id, "<html></html>")).toThrow("source_disabled");
+    await expect(fetchServerSource(id)).rejects.toThrow("source_disabled");
+    await expect(crawlServerSource(id)).rejects.toThrow("source_disabled");
+    await expect(fetchOfficialPublication(id, `https://${sourceId}.scu.edu.cn/info/1/1.htm`)).rejects.toThrow("source_disabled");
+    await expect(fetchNoticeDeadline(id, {
+      title: "旧通知", url: `https://${sourceId}.scu.edu.cn/info/1/1.htm`, published_at: "2026-01-01T00:00:00Z",
+      published_precision: "date", fingerprint: "a".repeat(64),
+    })).rejects.toThrow("source_disabled");
+    expect(request).not.toHaveBeenCalled();
+    request.mockRestore();
+  },
+);
 
 test("competition JSON adapter creates official detail links and keeps exact time", () => {
   const posts = parseServerSource("competition", JSON.stringify({ code: 0, data: { records: [{ competitionId: 471, name: "全国高校商业精英挑战赛创新创业竞赛校赛", publishTime: "2026-07-15 18:12:47" }] } }));
@@ -120,14 +164,25 @@ test("library adapter reads only the official service-notice feed", () => {
   expect(() => parseServerSource("library-feed", JSON.stringify({ data: { datas: { datas: [row] } }, _scu24h: { appId: "https://evil.example", engineInstanceId: 12827113 } }))).toThrow("list_structure_unrecognized");
 });
 
-test("finance adapter keeps student-facing notices and rejects administrative noise", () => {
-  const item = (href: string, title: string) => `<div class="News"><ol><li><font>2026-09-03</font><a href="${href}" title="${title}">${title}</a></li></ol></div>`;
-  const valid = item("info/1017/4696.htm", "关于四川大学2026学年学生缴费的温馨提示");
-  const posts = parseServerSource("finance", valid + valid + item("https://evil.example/info/1017/4696.htm", "关于学生缴费的通知") + item("info/1017/4688.htm", "关于开展校内会计人员继续教育的通知"));
-  expect(posts).toHaveLength(1);
-  expect(posts[0].url).toBe("https://scufd.scu.edu.cn/info/1017/4696.htm");
-  expect(posts[0].published_at).toBe("");
-  expect(() => parseServerSource("finance", "<div class=\"News\"><ol></ol></div>")).toThrow("list_structure_unrecognized");
+test("library loads service notifications through the official form POST with the list's instance", async () => {
+  const request = vi.spyOn(globalThis, "fetch")
+    .mockRejectedValue(new Error("unexpected request"))
+    .mockResolvedValueOnce(new Response(`<script>var appId = 12172124; var engineInstanceId = 12827113; var sign = "${"a".repeat(32)}";</script>`, { headers: { "content-type": "text/html" } }))
+    .mockResolvedValueOnce(Response.json({ data: { datas: { datas: [{
+      id: 75246863, title: "关于图书馆延长开放时间的通知", publishTime: "2026-08-29 18:53:49", typeId: "32063411",
+    }] } } }));
+  try {
+    const raw = await fetchServerSource("library-feed");
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[0][0]).toBe(serverSourceConfig["library-feed"].url);
+    const [url, init] = request.mock.calls[1];
+    expect(url).toBe("https://lib.scu.edu.cn/engine2/general/12172124/type/more-datas");
+    expect(init?.method).toBe("POST");
+    expect(Object.fromEntries(init?.body as URLSearchParams)).toMatchObject({
+      typeId: "32063411", pageNum: "1", pageSize: "30", engineInstanceId: "12827113", sign: "a".repeat(32),
+    });
+    expect(parseServerSource("library-feed", raw)[0].url).toBe("https://lib.scu.edu.cn/engine2/d/75246863/12827113/0/12172124?t=32063411&p=1");
+  } finally { request.mockRestore(); }
 });
 
 test("summary cleaner returns a concise first useful information sentence", () => {
@@ -143,15 +198,40 @@ test("generic HTML adapters support alternate date layouts", () => {
   expect(kyy[0].url).toContain("kyy.scu.edu.cn/info/");
 });
 
-test("student-value source adapters filter administrative noise", () => {
+test("health and sports adapters read the original dated notices", () => {
   const health = parseServerSource("health", `<ul><li><a href="../info/1093/2561.htm">关于缴纳2027年大学生医疗保险费的通知 2026-08-28</a></li></ul>`);
   expect(health).toHaveLength(1);
-  const logistics = parseServerSource("logistics", `<ul><li><a href="../info/1024/13035.htm">四川大学后勤保障部工作人员招聘公告 2026-07-21</a></li></ul>`);
-  expect(logistics).toHaveLength(0);
   const events = parseServerSource("campus-events", `<ul><li><a href="../info/1061/5432.htm"><span>04</span><span>2026.09</span>学术讲座及校园活动文化预告（9月7日-9月20日）</a></li></ul>`);
   expect(events).toHaveLength(1);
   expect(events[0].published_at).toBe("2026-09-03T16:00:00.000Z");
-  expect(parseServerSource("finance", `<div class="News"><ol><li><a href="info/1017/4689.htm">2026年财务处暑期工作安排温馨提示</a></li></ol></div>`)).toHaveLength(1);
+});
+
+test("sports announcements retain mixed notices and select poster OCR by title", () => {
+  const mixed = [
+    `<li><a href="../info/1061/7001.htm">关于体育场馆开放安排的通知 2026-12-12</a></li>`,
+    `<li><a href="../info/1061/7002.htm">学术讲座及校园文化活动预告（12月15日-12月28日） 2026-12-11</a></li>`,
+    `<li><a href="../info/1061/7003.htm">关于开展体育课程选课工作的通知 2026-12-10</a></li>`,
+  ].join("");
+  const notices = parseServerSource("campus-events", mixed);
+  expect(notices).toHaveLength(3);
+  expect(notices[0].title).toContain("体育场馆开放安排");
+  expect(notices[0].content_kind).toBeUndefined();
+  expect(shouldRecognizeCampusEventImages("campus-events", notices[0].title)).toBe(false);
+  expect(shouldRecognizeCampusEventImages("campus-events", notices[1].title)).toBe(true);
+  expect(shouldRecognizeCampusEventImages("campus-events", "【活动预告】迎新体育文化周")).toBe(true);
+  expect(shouldRecognizeCampusEventImages("kyy", notices[1].title)).toBe(false);
+});
+
+test("health policy list does not apply additional keyword filters", () => {
+  const html = `<ul>
+    <li><a href="../info/1093/2561.htm">学生参保政策和待遇说明 2026-12-10</a></li>
+    <li><a href="../info/1093/2562.htm">关于更新校医院办事流程的通知 2026-12-09</a></li>
+    <li><a href="../info/1093/2563.htm" title="政策解读"><h3>政策解读</h3><font>2026-12-08</font><p>摘要包含 2027-01-01</p></a></li>
+    <li><a href="zxzc/1.htm">翻页链接 2026-12-07</a></li>
+  </ul>`;
+  const policy = parseServerSource("health", html);
+  expect(policy).toHaveLength(3);
+  expect(policy[2]).toMatchObject({ title: "政策解读", published_at: "2026-12-07T16:00:00.000Z" });
 });
 
 test("official detail publication metadata overrides dates mentioned in the content", () => {
@@ -191,6 +271,7 @@ test("reads only view counters visibly exposed by the official detail page", () 
 });
 
 test.each([
+  ["gs", 412],
   ["career", 401],
   ["career", 403],
   ["career", 404],

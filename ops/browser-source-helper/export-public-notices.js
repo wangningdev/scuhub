@@ -2,13 +2,13 @@
 async function exportPublicNotices() {
   try {
     const config = {
-      "gs.scu.edu.cn": { id: "gs", selector: ".notlic.fr" },
-      "tuanwei.scu.edu.cn": { id: "tuanwei", selector: "main.innerbox" },
-    }[location.hostname];
-    if (!config || location.protocol !== "https:") throw new Error("请在研究生院或校团委的正常公开通知列表页面使用此书签。");
+      "https://gs.scu.edu.cn/": { id: "gs", selector: ".notlic.fr" },
+      "https://tuanwei.scu.edu.cn/index/gg.htm": { id: "tuanwei", selector: "main.innerbox" },
+    }[location.href];
+    if (!config) throw new Error("请在研究生院首页通知公告或校团委公开公告列表页面使用此书签。");
     const root = document.querySelector(config.selector);
     if (!root) throw new Error("当前页面没有识别到正常通知列表；请先在浏览器中正常打开官网。");
-    const rows = root.querySelectorAll(config.id === "gs" ? ".hd > ul:first-child > li" : ":scope > ul > li.hvr-underline-from-left");
+    const rows = root.querySelectorAll(config.id === "gs" ? ":scope > .hd > ul:first-child > li" : ":scope > ul > li.hvr-underline-from-left");
     const urls = [...new Set(Array.from(rows).flatMap((row) => {
       const anchor = row.querySelector("a[href]");
       if (!anchor) return [];
@@ -42,7 +42,7 @@ async function exportPublicNotices() {
       } catch { /* A failed request supplies no publishable detail. */ }
     }
     if (!details.length) throw new Error("没有取得带官方发布日期的正文，因此没有导出文件。请在普通浏览器中手动确认详情页是否可以正常阅读。");
-    const snapshot = { capturedAt, sources: [{ id: config.id, listHtml, details }] };
+    const snapshot = { capturedAt, sources: [{ id: config.id, listUrl: location.href, listHtml, details }] };
     const downloadUrl = URL.createObjectURL(new Blob([JSON.stringify(snapshot)], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = downloadUrl;

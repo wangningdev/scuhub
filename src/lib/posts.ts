@@ -3,9 +3,21 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { createClient } from "@supabase/supabase-js";
+import { activeSourceNames, currentSourceStatuses } from "@/data/sources";
 import type { Post, PublicFeed, PublicSource } from "@/types";
 
 type DbPost = Record<string, unknown>;
+
+function withCurrentSources(feed: PublicFeed): PublicFeed {
+  return {
+    ...feed,
+    sources: currentSourceStatuses(feed.sources),
+    posts: feed.posts.map(post => {
+      const name = activeSourceNames.get(post.sourceId);
+      return name && name !== post.source ? { ...post, source: name } : post;
+    }),
+  };
+}
 
 function mapPost(row: DbPost): Post {
   return {
@@ -54,7 +66,7 @@ async function readCachedFeed(nowIso: string): Promise<PublicFeed | null> {
     if (!details.isFile() || details.size > maxCacheBytes) return null;
     const parsed: unknown = JSON.parse(await readFile(/* turbopackIgnore: true */ path, "utf8"));
     if (!isCachedFeed(parsed)) return null;
-    return { ...parsed, rankingAvailable: parsed.rankingAvailable === true, source: "cache", nowIso };
+    return withCurrentSources({ ...parsed, rankingAvailable: parsed.rankingAvailable === true, source: "cache", nowIso });
   } catch {
     return null;
   }
@@ -111,7 +123,7 @@ export async function getPublicPosts(options: { preferCache?: boolean } = {}): P
     const sources: PublicSource[] = (sourceResult.data ?? []).map(row => ({id:row.id,name:row.name,lastSuccessAt:row.last_success_at,consecutiveFailures:row.consecutive_failures}));
     const sevenDaysAgo = Date.now() - 7 * 86400000;
     const officialRankingAvailable = mapped.some((post) => Date.parse(post.publishedAt) >= sevenDaysAgo && post.sourceViewCount != null);
-    const feed: PublicFeed = { posts:mapped, sources, lastUpdatedAt:mapped.reduce((latest,post)=>post.updatedAt>latest?post.updatedAt:latest,""), source:"supabase", rankingAvailable: officialRankingAvailable, nowIso };
+    const feed = withCurrentSources({ posts:mapped, sources, lastUpdatedAt:mapped.reduce((latest,post)=>post.updatedAt>latest?post.updatedAt:latest,""), source:"supabase", rankingAvailable: officialRankingAvailable, nowIso });
     await writeCachedFeed(feed);
     return feed;
   } catch {

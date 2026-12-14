@@ -5,7 +5,8 @@ import { load } from "cheerio";
 import { extractDeadline, type DeadlineCandidate } from "./crawler/deadline";
 import { publishAutomaticDeadlines } from "./automatic-deadlines";
 import { publishAutomaticEvents } from "./automatic-events";
-import { extractEventCandidatesFromOcr } from "./crawler/events";
+import { extractEventCandidatesFromOcr, isCampusEventPreview } from "./crawler/events";
+import { activeSourceIds, isEnabledSourceId, type ActiveSourceId } from "@/data/sources";
 export { extractEventCandidatesFromOcr } from "./crawler/events";
 import { classifyPost, inferAudience, inferCampus, inferTopics } from "./crawler/classify";
 import { parseSourceHtml } from "./crawler/parsers";
@@ -13,15 +14,16 @@ import type { Audience, Campus, Category } from "@/types";
 
 interface SourceAdapter {
   url: string;
-  kind: "strict-html" | "generic-html" | "competition-json" | "detail-html" | "library-json";
+  kind: "strict-html" | "generic-html" | "competition-json" | "library-json";
   row?: string;
   title?: string;
   date?: string;
   year?: string;
   defaultCategory: Category;
   defaultAudience: Audience[];
-  allowEmpty?: boolean;
 }
+
+export type ServerSourceId = ActiveSourceId;
 
 export const serverSourceConfig = {
   jwc: { url: "https://jwc.scu.edu.cn/tzgg.htm", kind: "strict-html", row: ".tz-list li", title: ".text p", date: ".date p", year: ".date span", defaultCategory: "教务学习", defaultAudience: ["undergraduate"] },
@@ -33,19 +35,16 @@ export const serverSourceConfig = {
   kyy: { url: "https://kyy.scu.edu.cn/index/kyxm_tzgg.htm", kind: "generic-html", defaultCategory: "科研竞赛", defaultAudience: ["graduate"] },
   competition: { url: "https://xkjs.scu.edu.cn/prod-api/home/notice/list?pageNum=1&pageSize=30", kind: "competition-json", defaultCategory: "科研竞赛", defaultAudience: ["undergraduate", "graduate"] },
   health: { url: "https://xyy.scu.edu.cn/xsyb/zxzc.htm", kind: "generic-html", defaultCategory: "校园办事", defaultAudience: ["undergraduate", "graduate"] },
-  logistics: { url: "https://hqbzb.scu.edu.cn/tzgg/zytz.htm", kind: "generic-html", defaultCategory: "生活服务", defaultAudience: ["undergraduate", "graduate"], allowEmpty: true },
   "campus-events": { url: "https://pe.scu.edu.cn/index/tzgg.htm", kind: "generic-html", defaultCategory: "生活服务", defaultAudience: ["undergraduate", "graduate"] },
-  press: { url: "https://press.scu.edu.cn/tzgg.htm", kind: "detail-html", row: "a[href]", defaultCategory: "教务学习", defaultAudience: ["undergraduate"] },
-  security: { url: "https://bwc.scu.edu.cn/tzgg.htm", kind: "detail-html", row: "li a[href]", defaultCategory: "生活服务", defaultAudience: ["undergraduate", "graduate"] },
-  archives: { url: "https://archives.scu.edu.cn/zxxx.htm", kind: "detail-html", row: ".list_con li a[href]", defaultCategory: "校园办事", defaultAudience: ["undergraduate", "graduate"] },
-  "mental-health": { url: "https://xljkjyzx.scu.edu.cn/homePageList.jsp?urltype=tree.TreeTempUrl&wbtreeid=1102", kind: "detail-html", row: ".article_list a[href]", defaultCategory: "生活服务", defaultAudience: ["undergraduate", "graduate"] },
   "library-feed": { url: "https://lib.scu.edu.cn/engine2/general/more?appId=12172124&websiteId=949080&wfwfid=23112&pageId=2299562&typeId=32063411&currentBranch=0", kind: "library-json", defaultCategory: "教务学习", defaultAudience: ["undergraduate", "graduate"] },
-  finance: { url: "https://scufd.scu.edu.cn/xwgg.htm", kind: "detail-html", row: ".News ol li a[href]", defaultCategory: "校园办事", defaultAudience: ["undergraduate", "graduate"] },
-} satisfies Record<string, SourceAdapter>;
+} satisfies Record<ServerSourceId, SourceAdapter>;
 
-export const enabledSourceIds = Object.keys(serverSourceConfig) as ServerSourceId[];
+export const enabledSourceIds: ServerSourceId[] = [...activeSourceIds];
 
-export type ServerSourceId = keyof typeof serverSourceConfig;
+function sourceConfig(id: ServerSourceId) {
+  if (!isEnabledSourceId(id)) throw new Error("source_disabled");
+  return serverSourceConfig[id];
+}
 export interface ServerNotice {
   title: string;
   url: string;
@@ -116,7 +115,7 @@ function parseListDate(id: ServerSourceId, date: string, year: string) {
 }
 
 function parseStrictHtml(id: ServerSourceId, html: string): ServerNotice[] {
-  const config = serverSourceConfig[id];
+  const config = sourceConfig(id);
   if (config.kind !== "strict-html") throw new Error("invalid_adapter");
   const $ = load(html);
   const notices = new Map<string, ServerNotice>();
@@ -135,17 +134,18 @@ function parseStrictHtml(id: ServerSourceId, html: string): ServerNotice[] {
 }
 
 function parseGenericHtml(id: ServerSourceId, html: string): ServerNotice[] {
-  const config = serverSourceConfig[id];
-  let parsed = parseSourceHtml(id, html, config.url).flatMap((post) => {
-    const url = normalizeSameHostUrl(post.url, config.url);
+  const config = sourceConfig(id);
+  const parsed = parseSourceHtml(id, html, config.url).flatMap((post) => {
+    const url = normalizeSameHostUrl(post.url, config.url, id === "health" || id === "campus-events");
     return url ? [{ title: post.title, url, published_at: post.publishedAt, published_precision: "date" as const, fingerprint: createHash("sha256").update(url).digest("hex") }] : [];
   });
-  if (id === "health") parsed = parsed.filter((post) => /大学生|学生|新生|医保|门诊|参保|报销|医疗|住院|结算/.test(post.title));
-  if (id === "logistics") parsed = parsed.filter((post) => /学生|宿舍|食堂|停水|停电|校车|交通|维修|开放|服务/.test(post.title) && !/招聘|采购|遴选|招标|比选|询价|成交|结果|废标|流标|竞聘/.test(post.title));
-  if (id === "campus-events") parsed = parsed.filter((post) => /学术讲座.*校园.*活动.*预告|校园活动.*预告/.test(post.title)).slice(0, 3);
   if (!load(html)("a[href]").length) throw new Error("list_structure_unrecognized");
-  if (!parsed.length && !(config as SourceAdapter).allowEmpty) throw new Error("no_valid_notices");
+  if (!parsed.length) throw new Error("no_valid_notices");
   return parsed.sort((a, b) => b.published_at.localeCompare(a.published_at)).slice(0, 30);
+}
+
+export function shouldRecognizeCampusEventImages(id: ServerSourceId, title: string) {
+  return id === "campus-events" && isCampusEventPreview(title);
 }
 
 type CompetitionRow = { competitionId?: unknown; name?: unknown; publishTime?: unknown };
@@ -211,37 +211,11 @@ function parseLibraryJson(raw: string): ServerNotice[] {
 }
 
 export function parseServerSource(id: ServerSourceId, content: string): ServerNotice[] {
-  const config = serverSourceConfig[id];
-  if (config.kind === "detail-html") return parseDetailList(id, content);
+  const config = sourceConfig(id);
   if (config.kind === "library-json") return parseLibraryJson(content);
   if (config.kind === "competition-json") return parseCompetitionJson(content);
   if (config.kind === "generic-html") return parseGenericHtml(id, content);
   return parseStrictHtml(id, content);
-}
-
-export function parseDetailList(id: ServerSourceId, html: string): ServerNotice[] {
-  const config = serverSourceConfig[id];
-  if (config.kind !== "detail-html") throw new Error("invalid_adapter");
-  const $ = load(html);
-  if (!$(config.row).length) throw new Error("list_structure_unrecognized");
-  const include: Record<string, RegExp> = {
-    press: /教材.*(?:领取|选购|订购|结清|缴费|退费)/,
-    security: /进校|车辆.*办证|户籍|户口|交通管制|安全提醒|防诈骗/,
-    archives: /档案.*(?:寄出|转递|接待|利用|查询)|毕业证.*翻译|学历证明/,
-    "mental-health": /心理咨询|咨询服务|预约|招募|讲座/,
-    finance: /(?:学生|学费|学杂费).*(?:缴费|收费|退费|票据)|(?:缴费|收费|退费|票据).*(?:学生|学费|学杂费)|(?:财务处|财务系统|财务.*门户).*(?:寒假|暑期|放假|关闭|停服|维护|访问|工作安排)/,
-  };
-  const notices = new Map<string, ServerNotice>();
-  $(config.row).each((_, element) => {
-    const anchor = $(element);
-    const url = normalizeSameHostUrl(anchor.attr("href") ?? "", config.url, true);
-    const title = (anchor.attr("title") || anchor.text()).replace(/\s+/g, " ").trim();
-    if (!url || title.length < 8 || title.length > 500 || !include[id].test(title) || /采购|招标|比选|询价|询比价|成交|中标|维保/.test(title)) return;
-    // No year is invented for lists that omit dates. Detail enrichment is
-    // mandatory before these discovery records can be persisted.
-    notices.set(url, { title, url, published_at: "", published_precision: "date", fingerprint: createHash("sha256").update(url).digest("hex") });
-  });
-  return [...notices.values()].slice(0, 30);
 }
 
 export function summarizeBody(text: string) {
@@ -333,7 +307,8 @@ async function fetchWithPolicy(url: string, expectedOrigin: string, expectedKind
       await response.body?.cancel();
       if (!location) throw new Error("invalid_redirect");
       const target = new URL(location, current);
-      if (target.origin !== expectedOrigin || target.username || target.password) throw new Error("blocked_redirect");
+      if (target.origin !== expectedOrigin || target.username || target.password ||
+          (url === serverSourceConfig.gs.url && target.href !== url)) throw new Error("blocked_redirect");
       current = target.href;
       continue;
     }
@@ -385,7 +360,7 @@ async function fetchLibraryJson(listHtml: string) {
 }
 
 export async function fetchOfficialPublication(id: ServerSourceId, detailUrl: string) {
-  const config = serverSourceConfig[id];
+  const config = sourceConfig(id);
   if (config.kind === "competition-json") return undefined;
   const safeUrl = normalizeSameHostUrl(detailUrl, config.url);
   if (!safeUrl) throw new Error("invalid_detail_url");
@@ -440,7 +415,7 @@ async function recognizeCampusEventImages(html: string, notice: ServerNotice) {
 }
 
 export async function fetchServerSource(id: ServerSourceId) {
-  const config = serverSourceConfig[id];
+  const config = sourceConfig(id);
   const origin = new URL(config.url).origin;
   let lastCode = "source_unavailable";
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -452,7 +427,7 @@ export async function fetchServerSource(id: ServerSourceId) {
       lastCode = error instanceof DOMException && error.name === "TimeoutError" ? "source_timeout" : error instanceof Error && /^[a-z_]+(?:\d+)?$/.test(error.message) ? error.message : "source_unavailable";
       // An access restriction cannot be resolved by immediately repeating the
       // same request. Timeout and rate-limit responses remain retryable.
-      if (lastCode === "source_access_verification" || (/^source_http_4\d{2}$/.test(lastCode) && lastCode !== "source_http_408" && lastCode !== "source_http_429")) break;
+      if (lastCode === "blocked_redirect" || lastCode === "source_access_verification" || (/^source_http_4\d{2}$/.test(lastCode) && lastCode !== "source_http_408" && lastCode !== "source_http_429")) break;
       if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 500 * (2 ** attempt)));
     }
   }
@@ -460,6 +435,7 @@ export async function fetchServerSource(id: ServerSourceId) {
 }
 
 async function enrichNotice(id: ServerSourceId, notice: ServerNotice, recognizeEvents = false) {
+  const config = sourceConfig(id);
   let effectiveNotice = notice;
   try {
     let body = "";
@@ -491,15 +467,14 @@ async function enrichNotice(id: ServerSourceId, notice: ServerNotice, recognizeE
       const normalizedTitle = notice.title.replace(/[\s\u00a0]+/g, " ").trim();
       if (body.startsWith(normalizedTitle)) body = body.slice(normalizedTitle.length).trim();
       sourceViewCount = await fetchVisibleViewCount(detailHtml, notice.url);
-      if (id === "campus-events" && recognizeEvents) eventCandidates = await recognizeCampusEventImages(detailHtml, effectiveNotice);
+      if (recognizeEvents) eventCandidates = await recognizeCampusEventImages(detailHtml, effectiveNotice);
     }
     const deadline = structuredDeadline ?? extractDeadline(body, effectiveNotice.published_at, effectiveNotice.title);
-    const config = serverSourceConfig[id];
     const category = classifyPost(effectiveNotice.title, config.defaultCategory);
     const audience = inferAudience(`${effectiveNotice.title} ${body.slice(0, 1000)}`, config.defaultAudience);
     const campus = inferCampus(`${effectiveNotice.title} ${body.slice(0, 1500)}`) as Campus[];
     const bodySummary = summarizeBody(body);
-    const eventRange = id === "campus-events" ? effectiveNotice.title.match(/（([^）]+)）/)?.[1] : undefined;
+    const eventRange = shouldRecognizeCampusEventImages(id, effectiveNotice.title) ? effectiveNotice.title.match(/（([^）]+)）/)?.[1] : undefined;
     const summary = bodySummary ?? effectiveNotice.summary ?? (eventRange ? `本期汇总${eventRange}校内学术讲座与校园文化活动，具体场次、时间和地点请查看官网海报。` : undefined);
     const titleTopics = inferTopics(effectiveNotice.title);
     const topics = titleTopics;
@@ -513,13 +488,12 @@ async function enrichNotice(id: ServerSourceId, notice: ServerNotice, recognizeE
     // A transient detail-page failure must never replace an already stored
     // minute-level publication time with the less precise list-page date.
     if (id !== "competition" && effectiveNotice === notice && !(id === "library-feed" || (id === "kyy" && new URL(notice.url).pathname === "/kypt-xq.jsp"))) throw error;
-    const config = serverSourceConfig[id];
     return { notice: { ...effectiveNotice, category: config.defaultCategory, audience: config.defaultAudience, campus: ["all"] as Campus[], topics: inferTopics(effectiveNotice.title), content_kind: "notice" as const }, eventCandidates: [] };
   }
 }
 
 export async function fetchNoticeDeadline(id: ServerSourceId, notice: ServerNotice) {
-  if (new URL(notice.url).origin !== new URL(serverSourceConfig[id].url).origin) throw new Error("deadline_source_invalid");
+  if (new URL(notice.url).origin !== new URL(sourceConfig(id).url).origin) throw new Error("deadline_source_invalid");
   const result = await enrichNotice(id, notice);
   if (!result.notice.deadline_checked) throw new Error("deadline_source_unavailable");
   return result.notice;
@@ -528,8 +502,10 @@ export async function fetchNoticeDeadline(id: ServerSourceId, notice: ServerNoti
 async function enrichNotices(id: ServerSourceId, notices: ServerNotice[]) {
   const enriched: ServerNotice[] = [];
   const eventCandidates: EventCandidate[] = [];
-  for (let index = 0; index < notices.length; index += 1) {
-    const result = await enrichNotice(id, notices[index], id === "campus-events" && index === 0);
+  // Keep the one-poster-issue OCR budget, even when ordinary notices sort first.
+  const latestPreview = notices.find(notice => shouldRecognizeCampusEventImages(id, notice.title));
+  for (const notice of notices) {
+    const result = await enrichNotice(id, notice, notice === latestPreview);
     enriched.push(result.notice);
     eventCandidates.push(...result.eventCandidates);
   }
@@ -547,6 +523,7 @@ async function rpc(url: string, key: string, name: string, args: Record<string, 
 export { rpc as callCrawlerRpc };
 
 export async function crawlServerSource(id: ServerSourceId) {
+  sourceConfig(id);
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("server_configuration_missing");

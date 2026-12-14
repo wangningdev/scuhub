@@ -7,6 +7,11 @@ import { createInterface } from "node:readline/promises";
 import { setTimeout as pause } from "node:timers/promises";
 import { build } from "esbuild";
 
+const supportedIds = ["gs", "tuanwei", "career"];
+const sourceArgument = process.argv.find((argument) => argument.startsWith("--sources="));
+const ids = sourceArgument ? [...new Set(sourceArgument.slice("--sources=".length).split(","))] : supportedIds;
+if (!ids.length || ids.some((id) => !supportedIds.includes(id))) throw new Error("只支持 gs、tuanwei、career 来源。");
+
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 process.chdir(project);
 const systemVariables = new Set(["PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "HOMEDRIVE", "HOMEPATH", "COMSPEC", "PROGRAMFILES", "PROGRAMFILES(X86)", "SYSTEMDRIVE", "USERNAME", "USERDOMAIN", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE"]);
@@ -40,13 +45,9 @@ await build({
   define: { "import.meta.url": "__SCU24H_IMPORT_META_URL__" },
   banner: { js: "const __SCU24H_IMPORT_META_URL__ = require('node:url').pathToFileURL(__filename).href;" },
 });
-const { parseServerSource, serverSourceConfig, publishSnapshot } = require("./bridge.cjs");
+const { parseBrowserList, serverSourceConfig, publishSnapshot } = require("./bridge.cjs");
 process.loadEnvFile(".env.local");
 if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) throw new Error("缺少本机 .env.local 数据库配置。");
-const supportedIds = ["gs", "tuanwei", "career"];
-const sourceArgument = process.argv.find((argument) => argument.startsWith("--sources="));
-const ids = sourceArgument ? [...new Set(sourceArgument.slice("--sources=".length).split(","))] : supportedIds;
-if (!ids.length || ids.some((id) => !supportedIds.includes(id))) throw new Error("只支持 gs、tuanwei、career 来源。");
 const context = await chromium.launchPersistentContext(path.join(runtime, "browser-profile"), {
   channel: "msedge", headless: false, env: browserEnv, viewport: { width: 1200, height: 800 },
 });
@@ -63,8 +64,7 @@ try {
     const html = await page.content();
     await fs.writeFile(path.join(runtime, `${id}-list.html`), html);
     try {
-      if (new URL(page.url()).origin !== new URL(serverSourceConfig[id].url).origin) throw new Error("blocked_redirect");
-      const notices = parseServerSource(id, html);
+      const notices = parseBrowserList(id, page.url(), html);
       await log({ source: id, phase: "read_only_preflight", status: "ready", count: notices.length, title: await page.title() });
     } catch {
       await log({ source: id, phase: "read_only_preflight", status: "not_ready", title: await page.title() });
@@ -81,10 +81,10 @@ try {
         if (browserClosed) break;
         const page = pages.get(id);
         if (!first) await page.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
-        if (new URL(page.url()).origin !== new URL(serverSourceConfig[id].url).origin) throw new Error("blocked_redirect");
+        const listUrl = page.url();
         const capturedAt = new Date().toISOString();
         const listHtml = await page.content();
-        const notices = parseServerSource(id, listHtml).slice(0, 10);
+        const notices = parseBrowserList(id, listUrl, listHtml).slice(0, 10);
         const details = [];
         detailPage = await context.newPage();
         for (const notice of notices) {
@@ -95,7 +95,7 @@ try {
             details.push({ url: notice.url, html: await detailPage.content() });
           } catch { /* An unreadable detail cannot be published. */ }
         }
-        const results = await publishSnapshot({ capturedAt, sources: [{ id, listHtml, details }] });
+        const results = await publishSnapshot({ capturedAt, sources: [{ id, listUrl, listHtml, details }] });
         for (const result of results) await log({ ...result, name: labels[id] });
       } catch (error) {
         const code = error instanceof Error && /^[a-z_]+(?:\d+)?$/.test(error.message) ? error.message : "browser_collection_failed";

@@ -41,7 +41,7 @@ export default function OpenGraphImage() {
             width: 60,
             height: 60,
             borderRadius: 14,
-            background: "#981f37",
+            background: "#9a0000",
             color: "white",
           }}
         >
@@ -72,12 +72,12 @@ export default function OpenGraphImage() {
                 display: "flex",
                 padding: "20px 36px",
                 borderRadius: 12,
-                background: "#fbf0f2",
-                color: "#981f37",
+                background: "#f7ebeb",
+                color: "#9a0000",
                 fontSize: 25,
               }}
             >
-              <OutlinedText name={name} color="#981f37" />
+              <OutlinedText name={name} color="#9a0000" />
             </div>
           ))}
         </div>

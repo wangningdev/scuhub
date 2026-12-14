@@ -8,14 +8,14 @@ interface StudentSourceLink {
 // Curated by the usefulness of each official source for student tasks.
 export const studentSourceLinks = [
   { id: "jwc", name: "教务处", url: "https://jwc.scu.edu.cn/tzgg.htm", description: "本科选课、考试和教学安排" },
-  { id: "gs", name: "研究生院", url: "https://gs.scu.edu.cn/pygz.htm", description: "研究生培养、学籍和交流通知" },
+  { id: "gs", name: "研究生院", url: "https://gs.scu.edu.cn/", description: "研究生院通知公告及培养信息" },
   { id: "xgb", name: "学工部", url: "https://xgb.scu.edu.cn/index/tzgg.htm", description: "本科生奖助、贷款和学生事务" },
-  { id: "career", name: "就业指导中心", url: "https://jy.scu.edu.cn/index/index/jobfair.html?type=1", description: "线上线下双选会日程与报名" },
+  { id: "career", name: "就业指导中心", url: "https://jy.scu.edu.cn/index/index/newslist.html?data=MQ", description: "就业指导中心通知公告" },
   { id: "ygb", name: "研工部", url: "https://ygb.scu.edu.cn/tzgg.htm", description: "研究生奖助、评优和学生事务" },
   { id: "competition", name: "学科竞赛管理", url: "https://xkjs.scu.edu.cn/home/homepage", description: "竞赛通知、赛程和报名入口" },
   { id: "tuanwei", name: "校团委", url: "https://tuanwei.scu.edu.cn/index/gg.htm", description: "团学活动、志愿服务和竞赛通知" },
   { id: "library-feed", name: "图书馆", url: "https://lib.scu.edu.cn/engine2/general/more?appId=12172124&websiteId=949080&wfwfid=23112&pageId=2299562&typeId=32063411&currentBranch=0", description: "图书馆开闭馆和读者服务通知" },
-  { id: "campus-events", name: "校园活动预告", url: "https://pe.scu.edu.cn/index/tzgg.htm", description: "校园讲座和文体活动预告" },
+  { id: "campus-events", name: "体育学院", url: "https://pe.scu.edu.cn/index/tzgg.htm", description: "体育学院通知公告及活动预告" },
   { id: "finance", name: "财务处", url: "https://sf.scu.edu.cn/payment/", description: "学杂费网上缴纳与电子票据" },
   { id: "health", name: "校医院", url: "https://xyy.scu.edu.cn/xsyb/zxzc.htm", description: "大学生医保参保、缴费和报销" },
   { id: "mental-health", name: "心理健康教育中心", url: "https://xljkjyzx.scu.edu.cn/xlzx/yylc.htm", description: "心理咨询预约流程与服务地点" },

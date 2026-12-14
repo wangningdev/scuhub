@@ -8,8 +8,8 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.clearAllMocks(); 
 const post = { id: "1", source_id: "jwc", title: "报名通知", url: "https://jwc.scu.edu.cn/info/1/2.htm", published_at: "2026-10-01T00:00:00+08:00", published_precision: "date", fingerprint: "a".repeat(64), manual_overrides: [] as string[] };
 function database(rows: typeof post[]) {
   let start = 0;
-  const query = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), range: vi.fn(), abortSignal: vi.fn() };
-  for (const key of ["select", "eq", "order"] as const) query[key].mockReturnValue(query);
+  const query = { select: vi.fn(), in: vi.fn(), eq: vi.fn(), order: vi.fn(), range: vi.fn(), abortSignal: vi.fn() };
+  for (const key of ["select", "in", "eq", "order"] as const) query[key].mockReturnValue(query);
   query.range.mockImplementation((value: number) => { start = value; return query; });
   query.abortSignal.mockImplementation(async () => ({ data: rows.slice(start, start + 200), error: null }));
   mocks.from.mockReturnValue(query);
@@ -17,6 +17,13 @@ function database(rows: typeof post[]) {
   vi.spyOn(console, "log").mockImplementation(() => {});
   return query;
 }
+test.each([false, true])("stopped sources never fetch or publish deadline updates (all=%s)", async all => {
+  const query = database(["mental-health", "press", "logistics", "security", "archives", "finance"].map(source_id => ({ ...post, source_id })));
+  expect(await reconcilePendingDeadlines(true, all)).toMatchObject({ checked: 0, updated: 0 });
+  expect(query.in).toHaveBeenCalledWith("source_id", ["jwc"]);
+  expect(mocks.fetch).not.toHaveBeenCalled();
+  expect(mocks.publish).not.toHaveBeenCalled();
+});
 test("all mode reviews every page without restricting the stored deadline status", async () => {
   const query = database(Array.from({ length: 201 }, (_, index) => ({ ...post, id: String(index) })));
   mocks.fetch.mockResolvedValue({ deadline_checked: true, deadline_at: "2026-10-29T10:00:00Z" }); mocks.publish.mockResolvedValue(1);

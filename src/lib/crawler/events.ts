@@ -3,6 +3,10 @@ import { inferCampus } from "./classify";
 import type { EventCandidate, ServerNotice } from "../server-crawler";
 import type { Campus } from "@/types";
 
+export function isCampusEventPreview(title: string) {
+  return /(?:学术讲座|校园).*活动.{0,12}预告|^[【[]?活动预告/.test(title.trim());
+}
+
 const dates = /(?<!\d)(?:(20\d{2})[年/.\-])?(\d{1,2})[月/.\-](\d{1,2})(?:日|号)?/g;
 
 function eventTiming(line: string, publication: string) {

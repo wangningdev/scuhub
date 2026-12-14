@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { sources } from "../src/data/sources";
+import { activeSourceIds, sourceRegistrationRows } from "../src/data/sources";
 import { classifyPost, inferTopics } from "../src/lib/crawler/classify";
 import type { Category } from "../src/types";
 
@@ -8,16 +8,13 @@ async function main() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("server_configuration_missing");
   const db = createClient(url, key, { auth: { persistSession: false } });
-  const additions = sources.filter(source => source.enabled);
-  const { error } = await db.from("sources").upsert(additions.map(source => ({
-    id: source.id, name: source.name, list_url: source.listUrl, parser: source.parser,
-    default_category: source.defaultCategory, default_audience: source.defaultAudience, enabled: true,
-  })), { onConflict: "id" });
+  const { error } = await db.from("sources").upsert(sourceRegistrationRows, { onConflict: "id" });
   if (error) throw error;
   let updated = 0;
   let checked = 0;
   for (let offset = 0; ; offset += 200) {
-    const result = await db.from("posts").select("id,title,category,topics,manual_overrides,updated_at").order("id").range(offset, offset + 199);
+    const result = await db.from("posts").select("id,title,category,topics,manual_overrides,updated_at")
+      .in("source_id", activeSourceIds).order("id").range(offset, offset + 199);
     if (result.error) throw result.error;
     for (const post of result.data) {
       checked++;
@@ -31,7 +28,7 @@ async function main() {
     }
     if (result.data.length < 200) break;
   }
-  console.log(JSON.stringify({ registered: additions.map(source => source.id), checked, updated }));
+  console.log(JSON.stringify({ registered: sourceRegistrationRows.filter(source => source.enabled).map(source => source.id), disabled: sourceRegistrationRows.filter(source => !source.enabled).map(source => source.id), checked, updated }));
 }
 
 main().catch(error => { console.error(error instanceof Error ? error.message : "sync_failed"); process.exitCode = 1; });

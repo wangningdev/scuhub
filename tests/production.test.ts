@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isTodayPost } from "@/lib/frontend";
 import { posts } from "@/data/posts";
+import { sources } from "@/data/sources";
 import { listDate, normalizeNoticeUrl } from "../worker/parser";
 vi.mock("server-only",()=>({}));
 const query=vi.hoisted(()=>vi.fn());
@@ -16,6 +17,29 @@ vi.mock("@supabase/supabase-js",()=>({createClient:()=>({
   })})}),
 })}));
 afterEach(()=>{vi.unstubAllEnvs();vi.clearAllMocks();});
+test("cached and live feeds present the current sports name without removing stopped-source posts", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "scu24h-source-cache-"));
+  try {
+    const cache = join(directory, "feed.json");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "public");
+    vi.stubEnv("PUBLIC_FEED_CACHE_PATH", cache);
+    const historical = [{ sourceId: "campus-events", source: "四川大学校园活动预告" }, { sourceId: "finance", source: "旧财务名" }];
+    await writeFile(cache, JSON.stringify({
+      posts: historical, lastUpdatedAt: posts[0].updatedAt,
+      sources: sources.map(({ id }) => ({ id, name: "旧名" })).concat({ id: "foreign", name: "其他来源" }),
+    }));
+    const { getPublicPosts } = await import("@/lib/posts");
+    const cached = await getPublicPosts({ preferCache: true });
+    expect(cached.sources.map(row => row.id)).toEqual(sources.filter(row => row.enabled).map(row => row.id));
+    expect(cached.sources.find(row => row.id === "campus-events")?.name).toBe("四川大学体育学院");
+    expect(cached.posts).toMatchObject([{ source: "四川大学体育学院" }, historical[1]]);
+    query.mockResolvedValueOnce({ data: historical.map(post => ({ source_name: post.source, source_id: post.sourceId })) });
+    expect((await getPublicPosts()).posts).toMatchObject(cached.posts);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 test("date-only notices never enter an exact 24 hour window",()=>{
   expect(isTodayPost({...posts[0],publishedPrecision:"date"},Date.parse(posts[0].publishedAt)+1000)).toBe(false);
   expect(isTodayPost({...posts[0],publishedPrecision:"datetime"},Date.parse(posts[0].publishedAt)+86400000)).toBe(true);

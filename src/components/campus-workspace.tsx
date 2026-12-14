@@ -29,7 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { sources as sourceCatalog } from "@/data/sources";
+import { isEnabledSourceId, sources as sourceCatalog } from "@/data/sources";
 import { compareStudentSources, studentSourceLinks } from "@/lib/source-priority";
 import { topicCatalog } from "@/lib/taxonomy";
 import { monthlyEvents, selectFeaturedPosts, selectUpcomingDeadlines } from "@/lib/featured";
@@ -51,7 +51,6 @@ import { FeedbackForm } from "./feedback-form";
 import { VisitTracker } from "./visit-tracker";
 import { ColorThemeSwitch } from "./color-theme-switch";
 import {
-  FeaturedSourcesPanel,
   SourceDirectoryPanel,
   restrictedSourceHint,
   type RestrictedSourceStatus,
@@ -391,14 +390,10 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
     () => [...studentSourceLinks].sort((a, b) => compareStudentSources(a.id, b.id)),
     [],
   );
-  const featuredStudentSources = useMemo(
-    () => orderedStudentSourceLinks.slice(0, 5),
-    [orderedStudentSourceLinks],
-  );
   const restrictedSourceStatuses = useMemo(() => {
     const map = new Map<string, RestrictedSourceStatus>();
     for (const source of sourceCatalog) {
-      if (source.accessStatus === "pending" || source.accessStatus === "restricted") {
+      if (source.enabled && (source.accessStatus === "pending" || source.accessStatus === "restricted")) {
         map.set(source.id, source.accessStatus);
       }
     }
@@ -407,19 +402,16 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
   const availableSources = useMemo(() => {
     const map = new Map<string, string>();
     for (const source of orderedStudentSourceLinks) {
-      map.set(source.id, source.name);
+      if (isEnabledSourceId(source.id)) map.set(source.id, source.name);
     }
     for (const source of sourceCatalog) {
-      if (!map.has(source.id)) map.set(source.id, source.name);
-    }
-    for (const post of filteredPosts) {
-      if (!map.has(post.sourceId)) map.set(post.sourceId, post.source);
+      if (source.enabled && !map.has(source.id)) map.set(source.id, source.name);
     }
     return [...map.entries()].sort(
       ([idA, nameA], [idB, nameB]) =>
         compareStudentSources(idA, idB) || nameA.localeCompare(nameB, "zh-CN"),
     );
-  }, [orderedStudentSourceLinks, filteredPosts]);
+  }, [orderedStudentSourceLinks]);
   const focusedSectionPosts = !activeCategory ? [] : filteredPosts.filter((post) => post.category === activeCategory).filter((post) => contentFilter === "all" || post.contentKind === contentFilter).filter((post) => sourceFilter === "all" || post.sourceId === sourceFilter).filter((post) => timeRange === "all" || Date.parse(post.publishedAt) >= now - Number(timeRange) * 86400000);
   const siteResults = query.trim() ? searchSites(allSites, query).slice(0, 6) : [];
   const postResults = query.trim() ? searchPosts(feed.posts, query).slice(0, 8) : [];
@@ -428,7 +420,7 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
       orderedStudentSourceLinks.map((item) => [item.id, item]),
     );
     return sourceCatalog
-      .filter((source) => source.accessStatus === "restricted" || source.accessStatus === "pending")
+      .filter((source) => source.enabled && (source.accessStatus === "restricted" || source.accessStatus === "pending"))
       .map((source) => {
         const link = linkMap.get(source.id);
         return {
@@ -486,16 +478,6 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
     if (isModifiedClick(event)) return;
     event.preventDefault();
     navigateWorkspace(nextView, href, nextCategory);
-  }
-
-  function handleOpenSourceDirectory(event: React.MouseEvent<HTMLAnchorElement>) {
-    if (isModifiedClick(event)) return;
-    event.preventDefault();
-    setSiteCategory("全部");
-    setSiteQuery("");
-    setSiteCapability("");
-    navigateWorkspace("sites", "/sites");
-    setSourceDirectoryExpanded(true);
   }
 
   useEffect(() => {
@@ -573,19 +555,17 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
   return <div className="campus-app">
     <VisitTracker view={currentView} />
     <aside className="workspace-sidebar">
-      <Link className="workspace-brand" href="/" onClick={(e) => handleWorkspaceLink(e, "featured", "/")}><Image src="/wanshiwu-mark.svg" alt="" width={38} height={38} priority /><div><strong>万事屋</strong><small>个人信息小站</small></div></Link>
+      <Link className="workspace-brand" href="/" onClick={(e) => handleWorkspaceLink(e, "featured", "/")}><Image src="/wanshiwu-mark.svg" alt="" width={38} height={38} priority /><div><strong>万事屋</strong><small>所有信息，一次看</small></div></Link>
       <div className="sidebar-identity">
         <span>我的身份</span>
         <div><button className={preferences.audience === "undergraduate" ? "selected" : ""} onClick={() => chooseAudience("undergraduate")}>本科生</button><button className={preferences.audience === "graduate" ? "selected" : ""} onClick={() => chooseAudience("graduate")}>研究生</button></div>
       </div>
       <nav className="workspace-navigation" aria-label="主要导航">{navigation.map((item) => { const Icon = item.icon; return <Link key={item.view} href={item.href} aria-current={currentView === item.view ? "page" : undefined} onClick={(e) => handleWorkspaceLink(e, item.view, item.href)}><Icon size={19} /><span>{item.label}</span></Link>; })}</nav>
       <div className="sidebar-feedback"><Link href="/feedback" aria-current={currentView === "feedback" ? "page" : undefined} onClick={(e) => handleWorkspaceLink(e, "feedback", "/feedback")}><MessageSquare size={19} /><span>反馈与建议</span></Link></div>
-      <div className="restricted-sources"><span>官网直达</span>{restrictedSources.map((source) => <a key={source.id} href={source.url} target="_blank" rel="noopener noreferrer"><span><strong>{source.name}</strong><small>{restrictedSourceHint(source.accessStatus)}</small></span><ExternalLink size={14} aria-hidden="true" /></a>)}</div>
-      <p className="sidebar-disclaimer">仅聚合公开信息，不读取登录后的个人数据</p>
     </aside>
 
     <header className="mobile-workspace-header">
-      <Link className="workspace-brand" href="/" onClick={(e) => handleWorkspaceLink(e, "featured", "/")}><Image src="/wanshiwu-mark.svg" alt="" width={38} height={38} priority /><div><strong>万事屋</strong><small>个人信息小站</small></div></Link>
+      <Link className="workspace-brand" href="/" onClick={(e) => handleWorkspaceLink(e, "featured", "/")}><Image src="/wanshiwu-mark.svg" alt="" width={38} height={38} priority /><div><strong>万事屋</strong><small>所有信息，一次看</small></div></Link>
       <div className="mobile-header-actions"><ColorThemeSwitch compact /><Link className="icon-button" href="/feedback" aria-label="反馈与建议" onClick={(e) => handleWorkspaceLink(e, "feedback", "/feedback")}><MessageSquare size={20} /></Link><button className="icon-button" aria-label="打开身份设置" onClick={() => setSettingsOpen(true)}><Menu size={22} /></button></div>
     </header>
 
@@ -626,14 +606,6 @@ export function CampusWorkspace({ view, initialFeed, allSites, initialCategory }
           <div className="workspace-filter-bar" aria-label="通知筛选"><Filter size={16} /><select aria-label="类别" value={timelineCategory} onChange={(event) => setTimelineCategory(event.target.value as Category | "全部")}><option>全部</option>{sectionCategories.map((category) => <option key={category} value={category}>{sectionLabels[category]}</option>)}</select><select aria-label="内容类型" value={contentFilter} onChange={(event) => setContentFilter(event.target.value as ContentFilter)}><option value="all">通知与活动</option><option value="notice">只看通知</option><option value="event">只看活动</option></select><select aria-label="来源" value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}><option value="all">全部来源</option>{availableSources.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select><select aria-label="发布时间" value={currentView === "featured" ? featuredTimeRange : timeRange} onChange={(event) => { const nextRange = event.target.value as TimeRange; if (currentView === "featured") { setFeaturedTimeRange(nextRange); } else { setTimeRange(nextRange); } }}><option value="7">近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option><option value="all">全部时间</option></select></div>
           {availableTopics.length > 0 && <div className="topic-filter-row"><Tag size={15} /><button className={!topicFilter ? "selected" : ""} onClick={() => setTopicFilter("")}>全部主题</button>{availableTopics.map((topic) => <button className={topicFilter === topic ? "selected" : ""} key={topic} onClick={() => setTopicFilter(topic)}>{topic}</button>)}</div>}
           {currentView === "featured" && <UpcomingDeadlinePanel posts={upcomingDeadlines} now={now} />}
-          {currentView === "featured" && (
-            <FeaturedSourcesPanel
-              sources={featuredStudentSources}
-              totalCount={orderedStudentSourceLinks.length}
-              restrictedStatuses={restrictedSourceStatuses}
-              onOpenDirectory={handleOpenSourceDirectory}
-            />
-          )}
           <div className="timeline-layout"><section className="timeline-panel">{currentView === "featured" ? <Timeline posts={featuredPosts.map(({ post }) => post)} featuredReasons={Object.fromEntries(featuredPosts.map(({ post, reason }) => [post.id, reason]))} now={now} favoritePostIds={preferences.favoritePostIds ?? []} onToggleFavorite={toggleFavoritePost} emptyTitle="暂无符合条件的精选动态" emptyDetail="可调整筛选，或前往全部动态查看校园通知与活动。" /> : <Timeline posts={timelinePosts} now={now} favoritePostIds={preferences.favoritePostIds ?? []} onToggleFavorite={toggleFavoritePost} />}</section><aside className="workspace-rail">
             <section><header><h2><CalendarDays size={17} />本月活动</h2><Link href="/events" onClick={(e) => handleWorkspaceLink(e, "events", "/events")}>查看全部</Link></header>{upcomingEvents.length ? upcomingEvents.map((post) => <a className="rail-deadline" key={post.id} href={post.url} target="_blank" rel="noopener noreferrer" onClick={() => recordPostClick(post)}><strong>{formatDate(post.eventStartAt!, true)}{post.eventEndAt && Date.parse(post.eventStartAt!) < now && Date.parse(post.eventEndAt) >= now ? " · 进行中" : ""}</strong><span>{post.title}</span><small>{post.eventLocation || post.eventOrganizer || post.source}</small></a>) : <p className="rail-empty">本月暂无可展示的活动</p>}</section>
             <section><header><h2><Flame size={17} />热点榜</h2><Link href="/ranking" onClick={(e) => handleWorkspaceLink(e, "ranking", "/ranking")}>Top 20</Link></header>{rankedPosts.slice(0, 5).length ? rankedPosts.slice(0, 5).map((post, index) => <a className="rail-rank" key={post.id} href={post.url} target="_blank" rel="noopener noreferrer" onClick={() => recordPostClick(post)}><b>{index + 1}</b><span>{post.title}<small>官网浏览 {post.sourceViewCount} 次</small></span></a>) : <p className="rail-empty">近 7 天暂无公开浏览量</p>}</section>

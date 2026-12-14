@@ -16,16 +16,20 @@ function parseDate(text:string,now:Date){
   return null;
 }
 
-export function parseSourceHtml(_sourceId:string,html:string,listUrl:string,now=new Date()):RawPost[]{
+export function parseSourceHtml(sourceId:string,html:string,listUrl:string,now=new Date()):RawPost[]{
   const $=load(html);const found:RawPost[]=[];const seen=new Set<string>();
+  const columnNotice = sourceId === "campus-events" || sourceId === "health";
   $("a[href]").each((_,element)=>{
     const anchor=$(element);const titled=normalizeTitle(anchor.attr("title")??"");
-    const raw=titled.length>=8?titled:normalizeTitle(anchor.text());
+    const raw = (columnNotice && (titled || normalizeTitle(anchor.find("h3").text()))) ||
+      (titled.length >= 8 ? titled : normalizeTitle(anchor.text()));
     const container=normalizeTitle(anchor.closest("li, dl, article, tr, .list, .news, div").first().text());
     const nearby=`${raw} ${container} ${normalizeTitle(anchor.parent().prev().text())}`;
-    const publishedAt=parseDate(nearby,now);
+    const dateLabel = sourceId === "campus-events" ? anchor.closest("dl").find("dt").text() :
+      sourceId === "health" ? anchor.find("font").text() : "";
+    const publishedAt=parseDate(dateLabel.trim() || nearby,now);
     const title=normalizeTitle(raw.replace(/(?:20\d{2}[\/.\-年]\d{1,2}[\/.\-月]\d{1,2}日?|\d{1,2}[\/.]\d{1,2}\s+20\d{2}|\d{1,2}\s*20\d{2}[\/.\-]\d{1,2})/g,"").replace(/\[?置顶\]?/g,"").replace(/查看详情\s*>?/g,"")).trim();
-    if(!publishedAt||title.length<8||ignored.test(title))return;
+    if(!publishedAt||title.length<(columnNotice ? 2 : 8)||title.length>500||ignored.test(title))return;
     try{const url=canonicalizeUrl(anchor.attr("href")!,listUrl);if(seen.has(url))return;seen.add(url);found.push({title,url,publishedAt});}catch{}
   });
   return found.slice(0,30);

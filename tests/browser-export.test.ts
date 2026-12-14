@@ -32,10 +32,20 @@ async function runExport(html: string, url = "https://gs.scu.edu.cn/", detailHtm
 test("graduate bookmark export produces a snapshot accepted by the real importer and removes scripts and forms", async () => {
   const result = await runExport(gsList());
   expect(result.click).toHaveBeenCalledOnce();
+  expect(result.snapshot.sources[0].listUrl).toBe("https://gs.scu.edu.cn/");
   const prepared = prepareBrowserSourceImport(result.snapshot);
   expect(prepared.sources[0].notices[0]).toMatchObject({ url: "https://gs.scu.edu.cn/info/1092/6459.htm", published_at: "2026-10-13T01:30:00.000Z" });
   expect(result.snapshot.sources[0].details[0].html).not.toMatch(/privateScript|private-form-value/);
   expect(result.fetch).toHaveBeenCalledWith("https://gs.scu.edu.cn/info/1092/6459.htm", expect.objectContaining({ credentials: "same-origin", redirect: "error" }));
+});
+
+test("graduate export checks the exact home page and ignores other tabs before fetching details", async () => {
+  const wrong = await runExport(gsList(), "https://gs.scu.edu.cn/pygz.htm");
+  expect(wrong.fetch).not.toHaveBeenCalled();
+  expect(wrong.snapshot).toBeUndefined();
+  const result = await runExport(gsList().replace("</ul>", `</ul><ul>${gsItem("info/1092/6460.htm")}</ul>`));
+  expect(result.fetch).toHaveBeenCalledOnce();
+  expect(prepareBrowserSourceImport(result.snapshot).sources[0].notices).toHaveLength(1);
 });
 
 test("youth-league bookmark export preserves its list structure and relative detail links", async () => {

@@ -19,6 +19,7 @@ import {
   CalendarDays,
 } from "lucide-react";
 import { trackEvent } from "@/lib/analytics";
+import { currentSourceStatuses } from "@/data/sources";
 import {
   categories,
   type Audience,
@@ -445,8 +446,9 @@ export function DeadlineList({ posts, now }: { posts: Post[]; now: number }) {
   );
 }
 export function SourceNote({sources,now}: {sources?: PublicSource[];now:number}) {
-  if (!sources?.length) return null;
-  return <div className="panel-note" aria-label="公开来源采集状态">{sources.map(s => {
+  const current = currentSourceStatuses(sources ?? []);
+  if (!current.length) return null;
+  return <div className="panel-note" aria-label="公开来源采集状态">{current.map(s => {
     const delayed = s.consecutiveFailures >= 3 || (!!s.lastSuccessAt && now-Date.parse(s.lastSuccessAt)>1800000);
     return <p key={s.id}>{s.name} · {!s.lastSuccessAt ? "尚未成功检查" : `最近检查 ${formatDate(s.lastSuccessAt,true)}`}{delayed ? " · 更新可能延迟" : ""}</p>;
   })}</div>;

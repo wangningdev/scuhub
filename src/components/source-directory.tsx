@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
+import { ChevronDown, ExternalLink } from "lucide-react";
 
 export interface StudentSourceLinkItem {
   readonly id: string;
@@ -14,66 +13,6 @@ export type RestrictedSourceStatus = "pending" | "restricted";
 
 export function restrictedSourceHint(status: RestrictedSourceStatus) {
   return status === "pending" ? "官网可能要求访问验证" : "服务器直连受限";
-}
-
-export function FeaturedSourcesPanel({
-  sources,
-  totalCount,
-  restrictedStatuses,
-  allSourcesHref = "/sites",
-  onOpenDirectory,
-}: {
-  sources: readonly StudentSourceLinkItem[];
-  totalCount: number;
-  restrictedStatuses: ReadonlyMap<string, RestrictedSourceStatus>;
-  allSourcesHref?: string;
-  onOpenDirectory: (event: React.MouseEvent<HTMLAnchorElement>) => void;
-}) {
-  if (!sources.length) return null;
-  return (
-    <section className="featured-sources" aria-label="常用官方来源">
-      <header className="featured-sources-header">
-        <div className="featured-sources-title">
-          <h2>常用来源</h2>
-          <small>按学生常用顺序 · 官网直达</small>
-        </div>
-        <Link
-          className="featured-sources-more"
-          href={allSourcesHref}
-          onClick={onOpenDirectory}
-        >
-          全部 {totalCount} 个来源
-          <ChevronRight size={14} aria-hidden="true" />
-        </Link>
-      </header>
-      <ol className="featured-sources-grid">
-        {sources.map((source) => {
-          const accessStatus = restrictedStatuses.get(source.id);
-          return (
-            <li key={source.id}>
-              <a
-                className="featured-source-link"
-                href={source.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <span className="featured-source-head">
-                  <strong>{source.name}</strong>
-                  <ExternalLink size={13} aria-hidden="true" />
-                </span>
-                <span className="featured-source-desc">{source.description}</span>
-                {accessStatus && (
-                  <span className="source-access-note">
-                    {restrictedSourceHint(accessStatus)}
-                  </span>
-                )}
-              </a>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
-  );
 }
 
 export function SourceDirectoryPanel({
@@ -106,7 +45,7 @@ export function SourceDirectoryPanel({
         <div>
           <h2>官方来源目录</h2>
           <p>
-            按学生常用顺序整理全部 {sources.length} 个公开通知来源，直达学校官网实用页面。
+            共 {sources.length} 个官网入口，含通知栏目与便民服务。
           </p>
         </div>
         {hasMore && (
@@ -117,7 +56,7 @@ export function SourceDirectoryPanel({
             aria-controls="source-directory-list"
             onClick={onToggleExpanded}
           >
-            {expanded ? "收起其余来源" : `展开其余 ${remainingCount} 个来源`}
+            {expanded ? "收起其余入口" : `展开其余 ${remainingCount} 个入口`}
             <ChevronDown
               size={15}
               className={expanded ? "rotated" : undefined}

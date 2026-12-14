@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { sources } from "@/data/sources";
-import { extractEventCandidatesFromOcr, meaningfulEventName } from "./crawler/events";
+import { extractEventCandidatesFromOcr, isCampusEventPreview, meaningfulEventName } from "./crawler/events";
 import type { EventCandidate } from "./server-crawler";
 
 export interface StoredEventCandidate extends EventCandidate { id: string; source_id: string; }
@@ -36,7 +36,8 @@ export async function rebuildStoredEventEvidence(apply = false) {
 
 export function automaticEventDecision(candidate: StoredEventCandidate) {
   const source = sources.find((item) => item.id === candidate.source_id);
-  if (!source || !meaningfulEventName(candidate.name)) return null;
+  if (!source?.enabled || !meaningfulEventName(candidate.name)) return null;
+  if (source.id === "campus-events" && !isCampusEventPreview(candidate.source_article_title)) return null;
   try {
     if (new URL(candidate.source_article_url).origin !== new URL(source.listUrl).origin) return null;
   } catch { return null; }

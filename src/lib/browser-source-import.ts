@@ -4,6 +4,15 @@ import { extractDeadline } from "./crawler/deadline";
 
 export type BrowserSourceId = "gs" | "tuanwei" | "career";
 
+export function parseBrowserList(id: BrowserSourceId, listUrl: unknown, listHtml: string) {
+  // The graduate school's training page shares the homepage origin.
+  // Check the actual page before requesting details or accepting a snapshot.
+  if ((id === "gs" || listUrl !== undefined) && listUrl !== serverSourceConfig[id].url) {
+    throw new Error(`browser_source_invalid_list_${id}`);
+  }
+  return parseServerSource(id, listHtml);
+}
+
 export interface PreparedBrowserSnapshot {
   capturedAt: string;
   sources: { id: BrowserSourceId; notices: ServerNotice[]; skipped: number }[];
@@ -66,7 +75,7 @@ export function prepareBrowserSourceImport(value: unknown, now = new Date()): Pr
     }
     let discovered: ServerNotice[];
     try {
-      discovered = parseServerSource(id, source.listHtml);
+      discovered = parseBrowserList(id, source.listUrl, source.listHtml);
     } catch {
       throw new Error(`browser_source_invalid_list_${id}`);
     }

@@ -8,7 +8,7 @@ const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.
 const runtime = path.join(project, "build", "browser-source-helper");
 const require = createRequire(path.join(runtime, "package.json"));
 const { chromium } = require("playwright-core");
-const { parseServerSource } = require("./bridge.cjs");
+const { parseBrowserList, serverSourceConfig } = require("./bridge.cjs");
 const allowed = new Set(["PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "HOMEDRIVE", "HOMEPATH", "COMSPEC", "PROGRAMFILES", "PROGRAMFILES(X86)", "SYSTEMDRIVE", "USERNAME", "USERDOMAIN", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE"]);
 const env = Object.fromEntries(Object.entries(process.env).filter(([name, value]) => value !== undefined && allowed.has(name.toUpperCase())));
 const context = await chromium.launchPersistentContext(path.join(runtime, "diagnostics-profile"), {
@@ -19,7 +19,8 @@ function publicPath(value) {
   try { const url = new URL(value); return `${url.origin}${url.pathname}`; } catch { return "unknown"; }
 }
 try {
-  for (const [id, url] of Object.entries({ gs: "https://gs.scu.edu.cn/", tuanwei: "https://tuanwei.scu.edu.cn/index/gg.htm" })) {
+  for (const id of ["gs", "tuanwei"]) {
+    const { url } = serverSourceConfig[id];
     const page = await context.newPage();
     const errors = [];
     const failedRequests = [];
@@ -37,7 +38,7 @@ try {
     await fs.writeFile(path.join(runtime, `${id}-diagnostic.html`), html);
     let noticeCount = 0;
     let parseError;
-    try { noticeCount = parseServerSource(id, html).length; } catch (error) { parseError = error.message; }
+    try { noticeCount = parseBrowserList(id, page.url(), html).length; } catch (error) { parseError = error.message; }
     const item = { id, title: await page.title(), finalUrl: publicPath(page.url()), noticeCount, parseError, navigationError,
       visibleText: (await page.locator("body").innerText().catch(() => "")).slice(0, 300), errors, failedRequests, responses };
     report.push(item);
