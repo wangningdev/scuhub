@@ -10,9 +10,11 @@ import {
 } from "react";
 import {
   defaultPreferences,
+  limitLocalHistory,
   parsePreferences,
   type Preferences,
 } from "@/lib/frontend";
+import type { Post } from "@/types";
 const KEY = "scu24h.preferences.v2";
 const LEGACY_KEY = "scu24h.preferences.v1";
 const Context = createContext<{
@@ -48,7 +50,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (ready)
       try {
-        localStorage.setItem(KEY, JSON.stringify(prefs));
+        localStorage.setItem(KEY, JSON.stringify(limitLocalHistory(prefs)));
       } catch {}
   }, [prefs, ready]);
   useEffect(() => {
@@ -125,17 +127,35 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 export function usePreferences() {
   return useContext(Context);
 }
-export function useNow(initial: string) {
-  const [now, setNow] = useState(() => Date.parse(initial));
+export function useNow(initial: string, fixedClock = false, posts?: Post[]) {
+  const base = Date.parse(initial);
+  const [clock, setClock] = useState({ base, now: base });
   useEffect(() => {
-    const refresh = () => setNow(Date.now());
-    const timer = setInterval(refresh, 60000);
-    queueMicrotask(refresh);
+    if (fixedClock) return;
+    const capturedAt = Date.now();
+    const boundaries = posts?.flatMap((post) => [post.deadlineAt, post.eventEndAt])
+      .map((value) => Date.parse(value ?? ""))
+      .filter(Number.isFinite) ?? [];
+    let timer: ReturnType<typeof setTimeout>;
+    function refresh() {
+      clearTimeout(timer);
+      const now = base + Math.max(0, Date.now() - capturedAt);
+      setClock({ base, now });
+      // Wake at the next minute (including midnight) or earlier if a deadline expires.
+      let delay = 60_000 - (now % 60_000);
+      for (const end of boundaries) {
+        if (end > now) delay = Math.min(delay, end - now);
+      }
+      timer = setTimeout(refresh, delay);
+    }
+    timer = setTimeout(refresh, 0);
     document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
     return () => {
-      clearInterval(timer);
+      clearTimeout(timer);
       document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
     };
-  }, []);
-  return now;
+  }, [base, fixedClock, posts]);
+  return fixedClock || clock.base !== base ? base : clock.now;
 }

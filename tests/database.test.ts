@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { sourceRegistrationRows, stoppedSourceIds } from "@/data/sources";
 const db=new PGlite();
 const scopeMigration = readFileSync("supabase/migrations/202612140001_collection_source_scope.sql", "utf8");
+const sportsMigration = readFileSync("supabase/migrations/202612150001_disable_campus_events.sql", "utf8");
 async function installPreviousSchema(database: PGlite) {
   await database.exec("create role anon; create role authenticated; create role service_role;");
   for (const migration of [
@@ -17,6 +18,7 @@ async function installPreviousSchema(database: PGlite) {
 beforeAll(async () => {
   await installPreviousSchema(db);
   await db.exec(scopeMigration);
+  await db.exec(sportsMigration);
 }, 30000);
 afterAll(()=>db.close());
 test("anonymous role cannot execute privileged functions",async()=>{
@@ -91,7 +93,7 @@ async function verifyScope(database: PGlite) {
   const { rows } = await database.query<(typeof sourceRegistrationRows)[number]>(`select id,name,list_url,parser,default_category,default_audience,enabled
     from sources where id <> 'unrelated' order by id`);
   expect(rows).toEqual([...sourceRegistrationRows].sort((a,b) => a.id.localeCompare(b.id)));
-  expect(rows.filter(row => row.enabled)).toHaveLength(11);
+  expect(rows.filter(row => row.enabled)).toHaveLength(10);
   for (const id of stoppedSourceIds) {
     expect((await database.query("select public.acquire_crawl($1) as token", [id])).rows).toEqual([{ token: null }]);
   }
@@ -125,8 +127,15 @@ test("upgrading a live 17-source catalog is repeatable and preserves history and
     const before = await history();
     expect(before.posts.find(post => post.source_id === "campus-events")?.source_name).toBe("四川大学校园活动预告");
     await legacy.exec(scopeMigration);
-    const once = await legacy.query("select * from sources order by id");
+    const registered = await legacy.query("select * from sources order by id");
     await legacy.exec(scopeMigration);
+    expect((await legacy.query("select * from sources order by id")).rows).toEqual(registered.rows);
+    const otherSources = () => legacy.query("select * from sources where id <> 'campus-events' order by id");
+    const others = await otherSources();
+    await legacy.exec(sportsMigration);
+    const once = await legacy.query("select * from sources order by id");
+    expect((await otherSources()).rows).toEqual(others.rows);
+    await legacy.exec(sportsMigration);
     expect((await legacy.query("select * from sources order by id")).rows).toEqual(once.rows);
     expect(await history()).toEqual(before);
     await verifyScope(legacy);

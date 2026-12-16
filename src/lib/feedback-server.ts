@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 
 export const privateHeaders = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
-export const publicVisitPaths = ["/", "/featured", "/timeline", "/sections", "/ranking", "/sites", "/favorites", "/events", "/feedback"] as const;
+export { publicVisitPaths } from "@/lib/visit-paths";
 
 export class RequestFault extends Error {
   constructor(public status: number, public code: string) { super(code); }

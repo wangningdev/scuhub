@@ -8,10 +8,13 @@ import {
   type Post,
   type Site,
 } from "@/types";
+import { analyzeDeadline, diffShanghaiCalendarDays, formatCalendarDaysLabel, shanghaiDateKey } from "@/lib/schedule";
 
 export interface Preferences {
   favoriteSiteIds: string[];
   favoritePostIds?: string[];
+  readPostIds?: string[];
+  remindedPostIds?: string[];
   audience: Audience;
   campus: Campus;
   followedCategories: Category[];
@@ -21,12 +24,22 @@ export interface Preferences {
 export const defaultPreferences: Preferences = {
   favoriteSiteIds: [],
   favoritePostIds: [],
+  readPostIds: [],
+  remindedPostIds: [],
   audience: "all",
   campus: "all",
   followedCategories: [],
   dismissedDeadlineIds: [],
   onboardingComplete: false,
 };
+export function limitLocalHistory(prefs: Preferences): Preferences {
+  return {
+    ...prefs,
+    readPostIds: prefs.readPostIds?.slice(-1000) ?? [],
+    remindedPostIds: prefs.remindedPostIds?.slice(-500) ?? [],
+  };
+}
+
 export function parsePreferences(raw: string | null): Preferences {
   try {
     const v = JSON.parse(raw ?? "{}");
@@ -35,23 +48,25 @@ export function parsePreferences(raw: string | null): Preferences {
       Array.isArray(a)
         ? [
             ...new Set(a.filter((x): x is string => typeof x === "string")),
-          ].slice(0, 1000)
+          ]
         : [];
     const audience = audiences.includes(v.audience) ? v.audience : "all";
-    return {
-      favoriteSiteIds: strings(v.favoriteSiteIds),
-      favoritePostIds: strings(v.favoritePostIds),
+    return limitLocalHistory({
+      favoriteSiteIds: strings(v.favoriteSiteIds).slice(-1000),
+      favoritePostIds: strings(v.favoritePostIds).slice(-1000),
+      readPostIds: strings(v.readPostIds),
+      remindedPostIds: strings(v.remindedPostIds),
       audience,
       campus: campuses.includes(v.campus) ? v.campus : "all",
       followedCategories: strings(v.followedCategories).filter(
         (x): x is Category => categories.slice(1).includes(x as Category),
       ),
-      dismissedDeadlineIds: strings(v.dismissedDeadlineIds),
+      dismissedDeadlineIds: strings(v.dismissedDeadlineIds).slice(-1000),
       onboardingComplete:
         typeof v.onboardingComplete === "boolean"
           ? v.onboardingComplete
           : audience === "undergraduate" || audience === "graduate",
-    };
+    });
   } catch {
     return defaultPreferences;
   }
@@ -122,7 +137,7 @@ export function upcomingPosts(posts: Post[], now: number) {
         p.status === "published" &&
         p.deadlineStatus === "confirmed" &&
         p.deadlineAt &&
-        Date.parse(p.deadlineAt) >= now &&
+        Date.parse(p.deadlineAt) > now &&
         Date.parse(p.deadlineAt) <= now + 30 * 86400000,
     )
     .sort((a, b) => Date.parse(a.deadlineAt!) - Date.parse(b.deadlineAt!));
@@ -144,29 +159,23 @@ export function formatDate(value: string | number, detailed = false, includeYear
       : {}),
   }).format(date);
 }
-export function daysUntil(value: string, now: number) {
-  return (
-    Math.floor((Date.parse(value) + 28800000) / 86400000) -
-    Math.floor((now + 28800000) / 86400000)
-  );
+type DeadlineInput = Pick<Post, "deadlineAt" | "deadlineText"> & Partial<Pick<Post, "title">>;
+
+function deadlineDetails(post: DeadlineInput) {
+  return analyzeDeadline({ ...post, title: post.title ?? "", deadlineStatus: "confirmed" });
 }
-export function formatDeadline(post: Pick<Post, "deadlineAt" | "deadlineText">, includeYear = true) {
-  if (!post.deadlineAt) return "时间待更新";
-  const date = new Date(post.deadlineAt);
-  if (!Number.isFinite(date.getTime())) return "时间待更新";
-  const assumedDayEnd = date.getUTCHours() === 15 && date.getUTCMinutes() === 59 && date.getUTCSeconds() === 59;
-  const explicitSeconds = /(?:23[:：时点]59(?:[:：分]59)|T\d{2}:\d{2}:\d{2})/.test(post.deadlineText || "");
-  if (!assumedDayEnd || explicitSeconds) return formatDate(post.deadlineAt, true, includeYear);
-  return new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", ...(includeYear ? { year: "numeric" as const } : {}), month: "2-digit", day: "2-digit" }).format(date);
+
+export function daysUntil(value: string | DeadlineInput, now: number) {
+  const date = typeof value === "string" ? shanghaiDateKey(value) : deadlineDetails(value)?.calendarDateKey;
+  return date ? diffShanghaiCalendarDays(date, now) : NaN;
 }
-export function deadlineLabel(value: string, now: number) {
-  if (Date.parse(value) <= now) return "已截止";
-  const days = daysUntil(value, now);
-  return days === 0
-    ? "今天截止"
-    : days === 1
-      ? "明天截止"
-      : days < 0
-        ? "已截止"
-        : `还剩 ${days} 天`;
+export function formatDeadline(post: DeadlineInput, includeYear = true) {
+  const info = deadlineDetails(post);
+  if (!info) return "时间待更新";
+  return includeYear ? `${info.calendarDateKey.slice(0, 4)}/${info.displayDateTime}` : info.displayDateTime;
+}
+export function deadlineLabel(value: string | DeadlineInput, now: number) {
+  const instant = typeof value === "string" ? value : value.deadlineAt;
+  if (!instant || Date.parse(instant) <= now) return "已截止";
+  return formatCalendarDaysLabel(daysUntil(value, now));
 }

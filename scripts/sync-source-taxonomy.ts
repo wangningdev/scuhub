@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { activeSourceIds, sourceRegistrationRows } from "../src/data/sources";
+import { activeSourceIds, isEnabledSourceId, sourceRegistrationRows } from "../src/data/sources";
 import { classifyPost, inferTopics } from "../src/lib/crawler/classify";
 import type { Category } from "../src/types";
 
@@ -13,10 +13,11 @@ async function main() {
   let updated = 0;
   let checked = 0;
   for (let offset = 0; ; offset += 200) {
-    const result = await db.from("posts").select("id,title,category,topics,manual_overrides,updated_at")
+    const result = await db.from("posts").select("id,source_id,title,category,topics,manual_overrides,updated_at")
       .in("source_id", activeSourceIds).order("id").range(offset, offset + 199);
     if (result.error) throw result.error;
     for (const post of result.data) {
+      if (!isEnabledSourceId(post.source_id)) continue;
       checked++;
       const overrides: string[] = post.manual_overrides ?? [];
       const topics = overrides.includes("topics") ? post.topics : inferTopics(post.title);

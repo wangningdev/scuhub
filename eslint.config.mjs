@@ -12,6 +12,7 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     ".wrangler/**",
+    "过程文件/**",
     "next-env.d.ts",
   ]),
 ]);

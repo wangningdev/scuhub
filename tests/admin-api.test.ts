@@ -156,6 +156,17 @@ test("body limits and missing configuration fail closed", async () => {
   expect(mocks.rpc).not.toHaveBeenCalled();
 });
 
+test.each([
+  ["/calendar", "/events"],
+  ["/me", "/favorites"],
+  ["/saved", "/favorites"],
+  ["/trending", "/ranking"],
+])("visits accept %s and call the existing RPC with %s", async (path, canonical) => {
+  const result = await visit(request("/api/visits", "POST", { path, eventId: uuid }));
+  expect(result.status).toBe(204);
+  expect(mocks.rpc).toHaveBeenCalledWith("record_site_visit", expect.objectContaining({ p_path: canonical }));
+});
+
 test("visits reject arbitrary paths, exclude robots, and transmit only daily hashes", async () => {
   expect((await visit(request("/api/visits", "POST", { path: "/admin", eventId: uuid }))).status).toBe(400);
   expect((await visit(request("/api/visits", "POST", { path: "/featured", eventId: uuid }, { "user-agent": "Googlebot/2.1" }))).status).toBe(204);

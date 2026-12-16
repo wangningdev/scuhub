@@ -1,5 +1,5 @@
 import type { Post } from "@/types";
-import { daysUntil } from "@/lib/frontend";
+import { isDeadlineWithinWindow, isEventOngoingOrUpcoming } from "@/lib/schedule";
 import { compareStudentSources } from "@/lib/source-priority";
 import { primaryTopics } from "@/lib/taxonomy";
 
@@ -126,10 +126,6 @@ function studentNoticeKind(post: Post, actionable: boolean) {
   return isServiceSource ? null : "general";
 }
 
-function getEventEnd(post: Post, start: number) {
-  return post.eventEndAt ? Date.parse(post.eventEndAt) : Math.floor((start + shanghaiOffset) / day) * day + day - shanghaiOffset - 1;
-}
-
 function comparePublication(a: FeaturedPost, b: FeaturedPost) {
   return Date.parse(b.post.publishedAt) - Date.parse(a.post.publishedAt) || a.post.id.localeCompare(b.post.id);
 }
@@ -145,8 +141,7 @@ export function selectFeaturedPosts(posts: Post[], now: number): FeaturedPost[] 
     if (Number.isFinite(cutoff) && cutoff <= now) return [];
     const isEvent = post.contentKind === "event";
     const eventStart = isEvent ? Date.parse(post.eventStartAt ?? "") : NaN;
-    const eventEnd = isEvent ? getEventEnd(post, eventStart) : NaN;
-    if (isEvent && (!Number.isFinite(eventStart) || !Number.isFinite(eventEnd) || eventEnd < eventStart || eventEnd < now)) return [];
+    if (isEvent && !isEventOngoingOrUpcoming(post, now)) return [];
 
     const age = now - published;
     const recentEvent = isEvent && eventStart <= now + 14 * day;
@@ -180,22 +175,29 @@ export function selectFeaturedPosts(posts: Post[], now: number): FeaturedPost[] 
     .sort(comparePublication);
 }
 
-export function selectUpcomingDeadlines(posts: Post[], now: number) {
-  return posts.filter((post) => post.status === "published" && post.contentKind !== "event"
-    && Number.isFinite(Date.parse(post.publishedAt)) && Date.parse(post.publishedAt) <= now
-    && post.deadlineStatus === "confirmed" && post.deadlineAt
-    && Date.parse(post.deadlineAt) > now && daysUntil(post.deadlineAt, now) <= 14
-    && studentNoticeKind(post, true) !== null)
-    .sort((a, b) => Date.parse(a.deadlineAt!) - Date.parse(b.deadlineAt!) || Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+/** Student opportunities for legacy callers. Calendar totals use selectConfirmedDeadlines. */
+export function selectUpcomingDeadlines(posts: Post[], nowMs: number) {
+  return posts
+    .filter(
+      (post) =>
+        post.status === "published" &&
+        post.contentKind !== "event" &&
+        Number.isFinite(Date.parse(post.publishedAt)) &&
+        Date.parse(post.publishedAt) <= nowMs &&
+        isDeadlineWithinWindow(post, nowMs) &&
+        studentNoticeKind(post, true) !== null,
+    )
+    .sort(
+      (a, b) =>
+        Date.parse(a.deadlineAt!) - Date.parse(b.deadlineAt!) ||
+        Date.parse(b.publishedAt) - Date.parse(a.publishedAt),
+    );
 }
 
 export function monthlyEvents(posts: Post[], now: number) {
   const shanghai = new Date(now + shanghaiOffset);
   const monthEnd = Date.UTC(shanghai.getUTCFullYear(), shanghai.getUTCMonth() + 1, 1) - shanghaiOffset;
   return posts.filter((post) => {
-    if (post.status !== "published" || post.contentKind !== "event" || !post.eventStartAt) return false;
-    const start = Date.parse(post.eventStartAt);
-    const end = getEventEnd(post, start);
-    return Number.isFinite(start) && Number.isFinite(end) && start < monthEnd && end >= now;
+    return isEventOngoingOrUpcoming(post, now) && Date.parse(post.eventStartAt!) < monthEnd;
   }).sort((a, b) => Date.parse(a.eventStartAt!) - Date.parse(b.eventStartAt!));
 }

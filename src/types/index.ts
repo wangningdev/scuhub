@@ -21,4 +21,6 @@ export interface PublicFeed {
   source: PublicFeedSource;
   rankingAvailable: boolean;
   nowIso: string;
+  fixedClock?: boolean;
+  snapshotUnavailable?: boolean;
 }

@@ -30,7 +30,7 @@ import {
   type PublicSource,
 } from "@/types";
 import { usePreferences } from "./preferences";
-import { deadlineLabel, daysUntil, formatDate } from "@/lib/frontend";
+import { deadlineLabel, daysUntil, formatDate, formatDeadline } from "@/lib/frontend";
 const icons = {
   教务学习: BookOpen,
   校园办事: Building2,
@@ -332,12 +332,12 @@ export function PostRow({ post, now }: { post: Post; now: number }) {
           {post.deadlineStatus === "confirmed" && post.deadlineAt && (
             <span
               className={
-                Date.parse(post.deadlineAt) < now ? "muted" : "deadline-inline"
+                Date.parse(post.deadlineAt) <= now ? "muted" : "deadline-inline"
               }
             >
-              {Date.parse(post.deadlineAt) < now
+              {Date.parse(post.deadlineAt) <= now
                 ? "已截止"
-                : `${formatDate(post.deadlineAt)} 截止`}
+                : `${formatDeadline(post, false)} 截止`}
             </span>
           )}
         </div>
@@ -365,24 +365,14 @@ export function DeadlineList({ posts, now }: { posts: Post[]; now: number }) {
         posts.map((p) => (
           <article className="deadline-row" key={p.id}>
             <div
-              className={`date-block ${daysUntil(p.deadlineAt!, now) <= 3 ? "urgent" : ""}`}
+              className={`date-block ${daysUntil(p, now) <= 1 ? "urgent" : ""}`}
             >
-              <strong>
-                {new Intl.DateTimeFormat("en", {
-                  timeZone: "Asia/Shanghai",
-                  day: "2-digit",
-                }).format(new Date(p.deadlineAt!))}
-              </strong>
-              <span>
-                {new Intl.DateTimeFormat("zh-CN", {
-                  timeZone: "Asia/Shanghai",
-                  month: "numeric",
-                }).format(new Date(p.deadlineAt!))}
-              </span>
+              <strong>{formatDeadline(p, false).slice(3, 5)}</strong>
+              <span>{Number(formatDeadline(p, false).slice(0, 2))}月</span>
             </div>
             <div>
               <span className="deadline-label">
-                {deadlineLabel(p.deadlineAt!, now)}
+                {deadlineLabel(p, now)}
               </span>
               <a href={p.url} target="_blank" rel="noopener noreferrer">
                 <h3>{p.title}</h3>
@@ -448,7 +438,7 @@ export function DeadlineList({ posts, now }: { posts: Post[]; now: number }) {
 export function SourceNote({sources,now}: {sources?: PublicSource[];now:number}) {
   const current = currentSourceStatuses(sources ?? []);
   if (!current.length) return null;
-  return <div className="panel-note" aria-label="公开来源采集状态">{current.map(s => {
+  return <div className="panel-note" role="region" aria-label={`公开来源采集状态（${current.length} 个来源）`}>{current.map(s => {
     const delayed = s.consecutiveFailures >= 3 || (!!s.lastSuccessAt && now-Date.parse(s.lastSuccessAt)>1800000);
     return <p key={s.id}>{s.name} · {!s.lastSuccessAt ? "尚未成功检查" : `最近检查 ${formatDate(s.lastSuccessAt,true)}`}{delayed ? " · 更新可能延迟" : ""}</p>;
   })}</div>;

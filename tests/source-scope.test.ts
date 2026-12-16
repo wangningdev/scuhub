@@ -23,6 +23,7 @@ function offlineDatabase() {
 }
 
 test("source registration updates active and stopped rows consistently", () => {
+  expect(activeSourceIds).toEqual(["jwc", "gs", "xgb", "ygb", "career", "tuanwei", "kyy", "library-feed", "health", "competition"]);
   expect(sourceRegistrationRows).toHaveLength(17);
   expect(sorted(sourceRegistrationRows.filter((source) => source.enabled).map((source) => source.id))).toEqual(sorted(activeSourceIds));
   expect(sorted(sourceRegistrationRows.filter((source) => !source.enabled).map((source) => source.id))).toEqual(sorted(stoppedSourceIds));
@@ -53,7 +54,7 @@ test.each(stoppedSourceIds)("internal single-source endpoint rejects stopped sou
   expect(request).not.toHaveBeenCalled();
 });
 
-test("the scheduled worker and source probe select the same eleven adapters", async () => {
+test("the scheduled worker and source probe select the same ten adapters", async () => {
   offlineDatabase();
   vi.stubEnv("SCU24H_BROWSER_SOURCE_IDS", "");
   const request = vi.fn().mockRejectedValue(new Error("unexpected request"));
@@ -90,6 +91,7 @@ test("registration and taxonomy scripts send the same scoped upsert and restrict
   offlineDatabase();
   const writes: unknown[] = [];
   const queries: URL[] = [];
+  const unexpected: string[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
     const target = new URL(url);
     if (target.origin !== "https://database.test") throw new Error("unexpected origin");
@@ -99,14 +101,16 @@ test("registration and taxonomy scripts send the same scoped upsert and restrict
     }
     if (target.pathname === "/rest/v1/posts" && init.method === "GET") {
       queries.push(target);
-      return Response.json([]);
+      return Response.json([{ id: "old", source_id: "campus-events", title: "体育竞赛报名通知", topics: [] }]);
     }
+    unexpected.push(target.pathname);
     throw new Error("unexpected operation");
   }));
   await import("../ops/aliyun/register-sources");
   await import("../scripts/sync-source-taxonomy");
   await vi.waitFor(() => expect(queries).toHaveLength(1));
   expect(writes).toEqual([sourceRegistrationRows, sourceRegistrationRows]);
+  expect(unexpected).toEqual([]);
   expect(queries[0].searchParams.get("source_id")).toBe(`in.(${activeSourceIds.join(",")})`);
 });
 
@@ -126,20 +130,25 @@ test("publication reconciliation rejects stopped records even if the database re
   );
 });
 
-test("the standalone release verifier rejects a stopped ID even when the active count is unchanged", async () => {
+test.each([
+  ["wrong source list", "Incorrect active source list"],
+  ["stale post", "Stopped sports source in public posts"],
+])("the standalone release verifier rejects a %s", async (scenario, message) => {
+  vi.resetModules();
   const argv = process.argv;
   process.argv = ["node", "verify-release.mjs", "https://release.test"];
   const request = vi.fn(async (url: URL) => {
     if (url.pathname === "/api/health") return Response.json({ service: "scu24h" });
     if (url.pathname === "/api/posts") return Response.json({
-      source: "supabase", posts: [],
-      sources: sourceRegistrationRows.filter(row => row.enabled).map(row => row.id === "competition" ? { id: "finance" } : row),
+      source: "supabase", posts: [{ sourceId: "campus-events" }],
+      sources: sourceRegistrationRows.filter(row => row.enabled).map(row =>
+        scenario === "wrong source list" && row.id === "competition" ? { id: "campus-events" } : row),
     });
     throw new Error("unexpected request");
   });
   vi.stubGlobal("fetch", request);
   try {
-    await expect(import("../ops/aliyun/verify-release.mjs")).rejects.toThrow("Incorrect active source list");
+    await expect(import("../ops/aliyun/verify-release.mjs")).rejects.toThrow(message);
     expect(request).toHaveBeenCalledTimes(2);
   } finally {
     process.argv = argv;

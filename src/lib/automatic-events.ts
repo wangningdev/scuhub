@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { sources } from "@/data/sources";
+import { activeSourceIds, isEnabledSourceId, sources } from "@/data/sources";
 import { extractEventCandidatesFromOcr, isCampusEventPreview, meaningfulEventName } from "./crawler/events";
 import type { EventCandidate } from "./server-crawler";
 
@@ -8,6 +8,7 @@ export interface StoredEventCandidate extends EventCandidate { id: string; sourc
 export function rebuildAutomaticEventCandidates(rows: StoredEventCandidate[]) {
   const rebuilt = new Map<string, { sourceId: string; value: EventCandidate }>();
   for (const row of rows) {
+    if (!isEnabledSourceId(row.source_id)) continue;
     const extracted = extractEventCandidatesFromOcr(row.raw_text, { title: row.source_article_title, url: row.source_article_url, published_at: row.source_published_at, published_precision: "date", fingerprint: row.fingerprint }, row.source_image_url);
     for (const value of extracted) {
       if (automaticEventDecision({ ...value, id: row.id, source_id: row.source_id })) rebuilt.set(value.fingerprint, { sourceId: row.source_id, value });
@@ -22,7 +23,8 @@ export async function rebuildStoredEventEvidence(apply = false) {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("server_configuration_missing");
   const db = createClient(url, key, { auth: { persistSession: false } });
-  const { data, error } = await db.from("event_candidates").select("*").eq("status", "pending").limit(200).abortSignal(AbortSignal.timeout(15_000));
+  const { data, error } = await db.from("event_candidates").select("*").eq("status", "pending")
+    .in("source_id", activeSourceIds).limit(200).abortSignal(AbortSignal.timeout(15_000));
   if (error) throw new Error("automatic_event_read_failed");
   const rebuilt = rebuildAutomaticEventCandidates((data ?? []) as StoredEventCandidate[]);
   if (apply) {
@@ -56,6 +58,7 @@ export async function publishAutomaticEvents() {
   if (!url || !key) throw new Error("server_configuration_missing");
   const db = createClient(url, key, { auth: { persistSession: false } });
   const { data, error } = await db.from("event_candidates").select("*").eq("status", "pending")
+    .in("source_id", activeSourceIds)
     .order("source_published_at", { ascending: false }).limit(200).abortSignal(AbortSignal.timeout(15_000));
   if (error) throw new Error("automatic_event_read_failed");
   let published = 0;

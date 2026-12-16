@@ -4,13 +4,13 @@ import { extractEventCandidatesFromOcr } from "@/lib/crawler/events";
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), rpc: vi.fn(), write: vi.fn() }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({
-  from: () => ({ select: () => ({ eq: () => ({ order: () => ({ limit: () => ({ abortSignal: mocks.read }) }) }) }) }),
+  from: () => ({ select: () => ({ eq: () => ({ in: () => ({ order: () => ({ limit: () => ({ abortSignal: mocks.read }) }) }) }) }) }),
   rpc: (...args: unknown[]) => { mocks.rpc(...args); return { abortSignal: mocks.write }; },
 }) }));
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
-const notice = { title: "校园活动预告", url: "https://pe.scu.edu.cn/info/1061/5467.htm", published_at: "2026-09-18T09:27:00Z", published_precision: "date" as const, fingerprint: "f".repeat(64) };
+const notice = { title: "校园活动预告", url: "https://tuanwei.scu.edu.cn/info/1004/5467.htm", published_at: "2026-09-18T09:27:00Z", published_precision: "date" as const, fingerprint: "f".repeat(64) };
 function candidate(text = "人工智能与学术规范讲座\n时间：10月20日19:00-20:30\n地点：望江校区文理图书馆\n主办：四川大学图书馆"): StoredEventCandidate {
-  return { ...extractEventCandidatesFromOcr(text, notice)[0], id: "event-id", source_id: "campus-events" };
+  return { ...extractEventCandidatesFromOcr(text, notice)[0], id: "event-id", source_id: "tuanwei" };
 }
 test("automatically publishes a named event with verified timing and location", async () => {
   const row = candidate();
@@ -27,7 +27,9 @@ test("rejects headings, gibberish, mismatched evidence and a foreign source URL"
   for (const name of ["二、校园文化活动", "二 、 校园文化活动", "AAALNRV", "EN 4 7 MAp _7 二 一二人人", "秀作品展(周一闭馆,9.28正常", "不存在的讲座名称"]) expect(automaticEventDecision({ ...row, name })).toBeNull();
   expect(automaticEventDecision({ ...row, source_article_url: "https://evil.example/event" })).toBeNull();
   expect(automaticEventDecision({ ...row, source_id: "finance", source_article_url: "https://scufd.scu.edu.cn/info/1017/4696.htm" })).toBeNull();
-  expect(automaticEventDecision({ ...row, source_article_title: "体育场馆开放安排（冬季）" })).toBeNull();
+  const stopped = { ...row, source_id: "campus-events", source_article_url: "https://pe.scu.edu.cn/info/1061/5467.htm" };
+  expect(automaticEventDecision(stopped)).toBeNull();
+  expect(rebuildAutomaticEventCandidates([stopped])).toEqual([]);
 });
 test("does not publish a legacy alias alongside its rebuilt canonical event", async () => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");

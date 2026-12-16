@@ -8,13 +8,16 @@ export const activeSourceIds = [
   "career",
   "tuanwei",
   "kyy",
-  "campus-events",
   "library-feed",
   "health",
   "competition",
 ] as const;
 
+// Other stopped sources still have public historical posts.
+export const excludedPublicSourceId = "campus-events";
+
 export const stoppedSourceIds = [
+  excludedPublicSourceId,
   "mental-health",
   "press",
   "logistics",
@@ -34,7 +37,7 @@ const sourceEntries: SourceEntry[] = [
   { id:"career", name:"四川大学就业指导中心", listUrl:"https://jy.scu.edu.cn/index/index/newslist.html?data=MQ", parser:"career", defaultCategory:"就业实习", defaultAudience:["undergraduate","graduate"], accessStatus:"active", consecutiveFailures:0 },
   { id:"tuanwei", name:"共青团四川大学委员会", listUrl:"https://tuanwei.scu.edu.cn/index/gg.htm", parser:"tuanwei", defaultCategory:"生活服务", defaultAudience:["undergraduate","graduate"], accessStatus:"pending", accessNote:"官网公告可通过浏览器公开读取；服务器直接请求曾返回 HTTP 202 验证页，自动刷新状态仍待核实。", consecutiveFailures:0 },
   { id:"kyy", name:"四川大学科学技术发展研究院", listUrl:"https://kyy.scu.edu.cn/index/kyxm_tzgg.htm", parser:"kyy", defaultCategory:"科研竞赛", defaultAudience:["graduate"], accessStatus:"active", consecutiveFailures:0 },
-  { id:"campus-events", name:"四川大学体育学院", listUrl:"https://pe.scu.edu.cn/index/tzgg.htm", parser:"campus-events", defaultCategory:"生活服务", defaultAudience:["undergraduate","graduate"], accessStatus:"active", consecutiveFailures:0 },
+  { id:"campus-events", name:"四川大学体育学院", listUrl:"https://pe.scu.edu.cn/index/tzgg.htm", parser:"campus-events", defaultCategory:"生活服务", defaultAudience:["undergraduate","graduate"], consecutiveFailures:0 },
   { id:"library-feed", name:"四川大学图书馆服务通知", listUrl:"https://lib.scu.edu.cn/engine2/general/more?appId=12172124&websiteId=949080&wfwfid=23112&pageId=2299562&typeId=32063411&currentBranch=0", parser:"library-json", defaultCategory:"教务学习", defaultAudience:["undergraduate","graduate"], accessStatus:"active", accessNote:"读取官网公开服务通知栏目及其 JSON 数据接口。", consecutiveFailures:0 },
   { id:"health", name:"四川大学校医院学生医保政策", listUrl:"https://xyy.scu.edu.cn/xsyb/zxzc.htm", parser:"health", defaultCategory:"校园办事", defaultAudience:["undergraduate","graduate"], accessStatus:"active", consecutiveFailures:0 },
   { id:"competition", name:"四川大学学科竞赛管理", listUrl:"https://xkjs.scu.edu.cn/prod-api/home/notice/list?pageNum=1&pageSize=30", parser:"competition-json", defaultCategory:"科研竞赛", defaultAudience:["undergraduate","graduate"], accessStatus:"active", consecutiveFailures:0 },

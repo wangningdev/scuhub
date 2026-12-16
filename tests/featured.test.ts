@@ -14,9 +14,10 @@ test("featured keeps publication order even when an older item is more urgent", 
 });
 
 test("the deadline panel sorts actual upcoming student notices and omits unconfirmed, expired and distant dates", () => {
-  const notice = { ...base, contentKind: "notice" as const, deadlineStatus: "confirmed" as const, deadlineAt: "2026-10-29T18:00:00+08:00" };
+  const notice = { ...base, contentKind: "notice" as const, deadlineStatus: "confirmed" as const, deadlineAt: "2026-10-28T18:00:00+08:00" };
   expect(selectUpcomingDeadlines([
     { ...notice, id: "later" }, { ...notice, id: "soon", deadlineAt: "2026-10-16T12:00:00+08:00" },
+    { ...notice, id: "day-15", deadlineAt: "2026-10-29T18:00:00+08:00" },
     { ...notice, id: "expired", deadlineAt: "2026-10-15T12:00:00+08:00" },
     { ...notice, id: "pending", deadlineStatus: "pending" }, { ...notice, id: "far", deadlineAt: "2026-11-01T00:00:00+08:00" },
     { ...notice, id: "event", contentKind: "event" }, { ...notice, id: "future", publishedAt: "2026-10-16T00:00:00+08:00" },

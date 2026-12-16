@@ -6,6 +6,7 @@ export const restoreColorTheme = `
     const theme = localStorage.getItem(${JSON.stringify(colorThemeKey)});
     if (theme === "light" || theme === "dark") {
       document.documentElement.dataset.theme = theme;
+      document.documentElement.style.colorScheme = theme;
     }
   } catch {}
 `;

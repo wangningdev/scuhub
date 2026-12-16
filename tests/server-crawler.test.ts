@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { sources } from "@/data/sources";
-import { crawlServerSource, extractEventCandidatesFromOcr, extractHtmlBody, fetchNoticeDeadline, fetchOfficialPublication, fetchServerSource, parseOfficialPublication, parseServerSource, parseVisibleViewCounter, shouldRecognizeCampusEventImages, summarizeBody, enabledSourceIds, serverSourceConfig } from "@/lib/server-crawler";
+import { crawlServerSource, extractEventCandidatesFromOcr, extractHtmlBody, fetchNoticeDeadline, fetchOfficialPublication, fetchServerSource, parseOfficialPublication, parseServerSource, parseVisibleViewCounter, summarizeBody, enabledSourceIds, serverSourceConfig } from "@/lib/server-crawler";
 
 test("library Vue article JSON is read as content without running script code", () => {
   const data = { engineInstanceId: 12827113, title: "培训报名", content: "<p>图书馆培训面向全校学生开放，请于2026年10月20日18时前完成报名。</p>" };
@@ -76,7 +76,7 @@ test("youth-league adapter validates Chinese list dates and official detail publ
 });
 
 test("new sources are registered with working adapters and reject access-verification pages", () => {
-  expect(enabledSourceIds).toHaveLength(11);
+  expect(enabledSourceIds).toHaveLength(10);
   expect(sources.filter((source) => source.enabled).map((source) => source.id).sort()).toEqual([...enabledSourceIds].sort());
   for (const id of ["gs", "tuanwei"] as const) {
     expect(sources.find((source) => source.id === id)).toMatchObject({ listUrl: serverSourceConfig[id].url, parser: id, enabled: true });
@@ -93,7 +93,6 @@ test("the active collection catalog matches all requested URLs and retains the c
     career: "https://jy.scu.edu.cn/index/index/newslist.html?data=MQ",
     tuanwei: "https://tuanwei.scu.edu.cn/index/gg.htm",
     kyy: "https://kyy.scu.edu.cn/index/kyxm_tzgg.htm",
-    "campus-events": "https://pe.scu.edu.cn/index/tzgg.htm",
     "library-feed": "https://lib.scu.edu.cn/engine2/general/more?appId=12172124&websiteId=949080&wfwfid=23112&pageId=2299562&typeId=32063411&currentBranch=0",
     health: "https://xyy.scu.edu.cn/xsyb/zxzc.htm",
     competition: "https://xkjs.scu.edu.cn/prod-api/home/notice/list?pageNum=1&pageSize=30",
@@ -105,6 +104,7 @@ test("the active collection catalog matches all requested URLs and retains the c
     expect(sources.find((source) => source.id === id)).toMatchObject({ listUrl: url, enabled: true });
   }
   expect(Object.fromEntries(sources.filter(source => !source.enabled).map(source => [source.id, source.listUrl]))).toEqual({
+    "campus-events": "https://pe.scu.edu.cn/index/tzgg.htm",
     "mental-health": "https://xljkjyzx.scu.edu.cn/homePageList.jsp?urltype=tree.TreeTempUrl&wbtreeid=1102",
     press: "https://press.scu.edu.cn/tzgg.htm",
     logistics: "https://hqbzb.scu.edu.cn/tzgg/zytz.htm",
@@ -117,7 +117,7 @@ test("the active collection catalog matches all requested URLs and retains the c
   });
 });
 
-test.each(["mental-health", "press", "logistics", "security", "archives", "finance"] as const)(
+test.each(["campus-events", "mental-health", "press", "logistics", "security", "archives", "finance"] as const)(
   "%s has no crawler, publication, parser, or deadline request path",
   async (sourceId) => {
     const request = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected request"));
@@ -198,28 +198,10 @@ test("generic HTML adapters support alternate date layouts", () => {
   expect(kyy[0].url).toContain("kyy.scu.edu.cn/info/");
 });
 
-test("health and sports adapters read the original dated notices", () => {
+test("health adapter reads the original dated notices", () => {
   const health = parseServerSource("health", `<ul><li><a href="../info/1093/2561.htm">关于缴纳2027年大学生医疗保险费的通知 2026-08-28</a></li></ul>`);
   expect(health).toHaveLength(1);
-  const events = parseServerSource("campus-events", `<ul><li><a href="../info/1061/5432.htm"><span>04</span><span>2026.09</span>学术讲座及校园活动文化预告（9月7日-9月20日）</a></li></ul>`);
-  expect(events).toHaveLength(1);
-  expect(events[0].published_at).toBe("2026-09-03T16:00:00.000Z");
-});
-
-test("sports announcements retain mixed notices and select poster OCR by title", () => {
-  const mixed = [
-    `<li><a href="../info/1061/7001.htm">关于体育场馆开放安排的通知 2026-12-12</a></li>`,
-    `<li><a href="../info/1061/7002.htm">学术讲座及校园文化活动预告（12月15日-12月28日） 2026-12-11</a></li>`,
-    `<li><a href="../info/1061/7003.htm">关于开展体育课程选课工作的通知 2026-12-10</a></li>`,
-  ].join("");
-  const notices = parseServerSource("campus-events", mixed);
-  expect(notices).toHaveLength(3);
-  expect(notices[0].title).toContain("体育场馆开放安排");
-  expect(notices[0].content_kind).toBeUndefined();
-  expect(shouldRecognizeCampusEventImages("campus-events", notices[0].title)).toBe(false);
-  expect(shouldRecognizeCampusEventImages("campus-events", notices[1].title)).toBe(true);
-  expect(shouldRecognizeCampusEventImages("campus-events", "【活动预告】迎新体育文化周")).toBe(true);
-  expect(shouldRecognizeCampusEventImages("kyy", notices[1].title)).toBe(false);
+  expect(health[0].published_at).toBe("2026-08-27T16:00:00.000Z");
 });
 
 test("health policy list does not apply additional keyword filters", () => {
@@ -235,7 +217,7 @@ test("health policy list does not apply additional keyword filters", () => {
 });
 
 test("official detail publication metadata overrides dates mentioned in the content", () => {
-  expect(parseOfficialPublication("campus-events", `<meta name="PubDate" content="2026-07-03 16:08"><main>活动时间：2026年7月12日</main>`)).toEqual({
+  expect(parseOfficialPublication("health", `<meta name="PubDate" content="2026-07-03 16:08"><main>活动时间：2026年7月12日</main>`)).toEqual({
     publishedAt: "2026-07-03T08:08:00.000Z",
     precision: "datetime",
   });
@@ -253,7 +235,8 @@ test("detail body extraction handles Visual SiteBuilder containers and tables", 
 });
 
 test("OCR event text creates structured candidates for automatic validation", () => {
-  const notice = parseServerSource("campus-events", `<li><a href="../info/1061/5432.htm"><span>04</span><span>2026.09</span>学术讲座及校园活动文化预告（9月7日-9月20日）</a></li>`)[0];
+  const notice = { title: "学术讲座及校园活动文化预告（9月7日-9月20日）", url: "https://pe.scu.edu.cn/info/1061/5432.htm",
+    published_at: "2026-09-03T16:00:00.000Z", published_precision: "date" as const, fingerprint: "a".repeat(64) };
   const candidates = extractEventCandidatesFromOcr("人工智能与学术规范讲座\n时间：9月12日 19:00-20:30\n地点：望江校区文理图书馆\n主办：四川大学图书馆", notice, "https://pe.scu.edu.cn/a.png");
   expect(candidates).toHaveLength(1);
   expect(candidates[0]).toMatchObject({ name: "人工智能与学术规范讲座", campus: ["wangjiang"], event_type: "学术讲座" });

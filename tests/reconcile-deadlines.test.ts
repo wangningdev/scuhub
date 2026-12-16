@@ -18,7 +18,7 @@ function database(rows: typeof post[]) {
   return query;
 }
 test.each([false, true])("stopped sources never fetch or publish deadline updates (all=%s)", async all => {
-  const query = database(["mental-health", "press", "logistics", "security", "archives", "finance"].map(source_id => ({ ...post, source_id })));
+  const query = database(["campus-events", "mental-health", "press", "logistics", "security", "archives", "finance"].map(source_id => ({ ...post, source_id })));
   expect(await reconcilePendingDeadlines(true, all)).toMatchObject({ checked: 0, updated: 0 });
   expect(query.in).toHaveBeenCalledWith("source_id", ["jwc"]);
   expect(mocks.fetch).not.toHaveBeenCalled();

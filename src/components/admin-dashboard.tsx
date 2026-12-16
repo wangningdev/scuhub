@@ -33,8 +33,8 @@ const filters: { value: FeedbackFilter; label: string }[] = [
 ];
 const pageNames: Record<string, string> = {
   "/": "精选", "/featured": "精选", "/timeline": "全部动态", "/sections": "分板块",
-  "/ranking": "热点榜", "/sites": "校园网站", "/favorites": "我的收藏",
-  "/events": "校园活动", "/feedback": "意见反馈",
+  "/ranking": "热点榜", "/sites": "校园网站", "/favorites": "我的收藏与个人设置",
+  "/events": "校园活动与日历", "/feedback": "意见反馈",
 };
 function publicPageHref(path: "/featured" | "/feedback") {
   try {

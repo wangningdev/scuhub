@@ -1,0 +1,12 @@
+/* Explicit light wins over the OS. All other dark palettes share one definition. */
+@custom-variant app-dark {
+  :root[data-theme="dark"] {
+    @slot;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      @slot;
+    }
+  }
+}

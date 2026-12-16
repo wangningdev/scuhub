@@ -1,11 +1,7 @@
 import { createHash } from "node:crypto";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
 import { load } from "cheerio";
 import { extractDeadline, type DeadlineCandidate } from "./crawler/deadline";
 import { publishAutomaticDeadlines } from "./automatic-deadlines";
-import { publishAutomaticEvents } from "./automatic-events";
-import { extractEventCandidatesFromOcr, isCampusEventPreview } from "./crawler/events";
 import { activeSourceIds, isEnabledSourceId, type ActiveSourceId } from "@/data/sources";
 export { extractEventCandidatesFromOcr } from "./crawler/events";
 import { classifyPost, inferAudience, inferCampus, inferTopics } from "./crawler/classify";
@@ -35,7 +31,6 @@ export const serverSourceConfig = {
   kyy: { url: "https://kyy.scu.edu.cn/index/kyxm_tzgg.htm", kind: "generic-html", defaultCategory: "科研竞赛", defaultAudience: ["graduate"] },
   competition: { url: "https://xkjs.scu.edu.cn/prod-api/home/notice/list?pageNum=1&pageSize=30", kind: "competition-json", defaultCategory: "科研竞赛", defaultAudience: ["undergraduate", "graduate"] },
   health: { url: "https://xyy.scu.edu.cn/xsyb/zxzc.htm", kind: "generic-html", defaultCategory: "校园办事", defaultAudience: ["undergraduate", "graduate"] },
-  "campus-events": { url: "https://pe.scu.edu.cn/index/tzgg.htm", kind: "generic-html", defaultCategory: "生活服务", defaultAudience: ["undergraduate", "graduate"] },
   "library-feed": { url: "https://lib.scu.edu.cn/engine2/general/more?appId=12172124&websiteId=949080&wfwfid=23112&pageId=2299562&typeId=32063411&currentBranch=0", kind: "library-json", defaultCategory: "教务学习", defaultAudience: ["undergraduate", "graduate"] },
 } satisfies Record<ServerSourceId, SourceAdapter>;
 
@@ -136,16 +131,12 @@ function parseStrictHtml(id: ServerSourceId, html: string): ServerNotice[] {
 function parseGenericHtml(id: ServerSourceId, html: string): ServerNotice[] {
   const config = sourceConfig(id);
   const parsed = parseSourceHtml(id, html, config.url).flatMap((post) => {
-    const url = normalizeSameHostUrl(post.url, config.url, id === "health" || id === "campus-events");
+    const url = normalizeSameHostUrl(post.url, config.url, id === "health");
     return url ? [{ title: post.title, url, published_at: post.publishedAt, published_precision: "date" as const, fingerprint: createHash("sha256").update(url).digest("hex") }] : [];
   });
   if (!load(html)("a[href]").length) throw new Error("list_structure_unrecognized");
   if (!parsed.length) throw new Error("no_valid_notices");
   return parsed.sort((a, b) => b.published_at.localeCompare(a.published_at)).slice(0, 30);
-}
-
-export function shouldRecognizeCampusEventImages(id: ServerSourceId, title: string) {
-  return id === "campus-events" && isCampusEventPreview(title);
 }
 
 type CompetitionRow = { competitionId?: unknown; name?: unknown; publishTime?: unknown };
@@ -383,37 +374,6 @@ async function fetchVisibleViewCount(html: string, detailUrl: string) {
   } catch { return undefined; }
 }
 
-async function recognizeCampusEventImages(html: string, notice: ServerNotice) {
-  const $ = load(html);
-  const imageUrls = $("#vsb_content img,.v_news_content img,.detail-content img")
-    .toArray().flatMap((element) => {
-      const src = $(element).attr("src");
-      const url = src ? normalizeSameHostUrl(src, notice.url) : null;
-      return url ? [url] : [];
-    }).slice(0, 6);
-  if (!imageUrls.length) return [];
-  const require = createRequire(import.meta.url);
-  const languagePackage = require("@tesseract.js-data/chi_sim") as { langPath: string; gzip: boolean };
-  const { createWorker, OEM } = await import("tesseract.js");
-  const fastLanguagePath = join(dirname(languagePackage.langPath), "4.0.0_best_int");
-  const worker = await createWorker("chi_sim", OEM.LSTM_ONLY, { langPath: fastLanguagePath, gzip: true, cacheMethod: "readOnly" });
-  const candidates: EventCandidate[] = [];
-  try {
-    for (const imageUrl of imageUrls) {
-      const response = await fetch(imageUrl, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15_000), headers: { "User-Agent": "SCU24H-Public-Notice-Aggregator/2.0" } });
-      const length = Number(response.headers.get("content-length") ?? 0);
-      if (!response.ok || length > 5_000_000 || !/^image\//.test(response.headers.get("content-type") ?? "")) { await response.body?.cancel(); continue; }
-      const image = Buffer.from(await response.arrayBuffer());
-      if (image.length > 5_000_000) continue;
-      const result = await worker.recognize(image);
-      candidates.push(...extractEventCandidatesFromOcr(result.data.text, notice, imageUrl));
-    }
-  } finally {
-    await worker.terminate();
-  }
-  return candidates;
-}
-
 export async function fetchServerSource(id: ServerSourceId) {
   const config = sourceConfig(id);
   const origin = new URL(config.url).origin;
@@ -434,17 +394,16 @@ export async function fetchServerSource(id: ServerSourceId) {
   throw new Error(lastCode);
 }
 
-async function enrichNotice(id: ServerSourceId, notice: ServerNotice, recognizeEvents = false) {
+async function enrichNotice(id: ServerSourceId, notice: ServerNotice) {
   const config = sourceConfig(id);
   let effectiveNotice = notice;
   try {
     let body = "";
     let sourceViewCount: number | undefined;
-    let eventCandidates: EventCandidate[] = [];
     let structuredDeadline: DeadlineCandidate | null = null;
     if (id === "competition") {
       const competitionId = new URL(notice.url).searchParams.get("competitionId");
-      if (!competitionId) return { notice, eventCandidates: [] };
+      if (!competitionId) return notice;
       const raw = await fetchWithPolicy(`https://xkjs.scu.edu.cn/prod-api/home/notice/detail?competitionId=${encodeURIComponent(competitionId)}`, "https://xkjs.scu.edu.cn", "json");
       const detail = JSON.parse(raw) as { data?: { competitionDesc?: string; enrollRequire?: string; enrollEnd?: number; viewCount?: number; clickCount?: number; readCount?: number } };
       body = extractHtmlBody(`${detail.data?.competitionDesc ?? ""}${detail.data?.enrollRequire ?? ""}`);
@@ -467,49 +426,32 @@ async function enrichNotice(id: ServerSourceId, notice: ServerNotice, recognizeE
       const normalizedTitle = notice.title.replace(/[\s\u00a0]+/g, " ").trim();
       if (body.startsWith(normalizedTitle)) body = body.slice(normalizedTitle.length).trim();
       sourceViewCount = await fetchVisibleViewCount(detailHtml, notice.url);
-      if (recognizeEvents) eventCandidates = await recognizeCampusEventImages(detailHtml, effectiveNotice);
     }
     const deadline = structuredDeadline ?? extractDeadline(body, effectiveNotice.published_at, effectiveNotice.title);
     const category = classifyPost(effectiveNotice.title, config.defaultCategory);
     const audience = inferAudience(`${effectiveNotice.title} ${body.slice(0, 1000)}`, config.defaultAudience);
     const campus = inferCampus(`${effectiveNotice.title} ${body.slice(0, 1500)}`) as Campus[];
     const bodySummary = summarizeBody(body);
-    const eventRange = shouldRecognizeCampusEventImages(id, effectiveNotice.title) ? effectiveNotice.title.match(/（([^）]+)）/)?.[1] : undefined;
-    const summary = bodySummary ?? effectiveNotice.summary ?? (eventRange ? `本期汇总${eventRange}校内学术讲座与校园文化活动，具体场次、时间和地点请查看官网海报。` : undefined);
-    const titleTopics = inferTopics(effectiveNotice.title);
-    const topics = titleTopics;
+    const summary = bodySummary ?? effectiveNotice.summary;
+    const topics = inferTopics(effectiveNotice.title);
     return {
-      notice: { ...effectiveNotice, category, audience, campus, topics, content_kind: "notice" as const, summary, deadline_checked: !!body.trim() || !!structuredDeadline,
-        ...(sourceViewCount == null ? {} : { source_view_count: sourceViewCount }),
-        ...(deadline ? { deadline_at: deadline.deadlineAt, deadline_text: deadline.deadlineText, deadline_confidence: deadline.confidence } : {}) },
-      eventCandidates,
+      ...effectiveNotice, category, audience, campus, topics, content_kind: "notice" as const, summary, deadline_checked: !!body.trim() || !!structuredDeadline,
+      ...(sourceViewCount == null ? {} : { source_view_count: sourceViewCount }),
+      ...(deadline ? { deadline_at: deadline.deadlineAt, deadline_text: deadline.deadlineText, deadline_confidence: deadline.confidence } : {}),
     };
   } catch (error) {
     // A transient detail-page failure must never replace an already stored
     // minute-level publication time with the less precise list-page date.
     if (id !== "competition" && effectiveNotice === notice && !(id === "library-feed" || (id === "kyy" && new URL(notice.url).pathname === "/kypt-xq.jsp"))) throw error;
-    return { notice: { ...effectiveNotice, category: config.defaultCategory, audience: config.defaultAudience, campus: ["all"] as Campus[], topics: inferTopics(effectiveNotice.title), content_kind: "notice" as const }, eventCandidates: [] };
+    return { ...effectiveNotice, category: config.defaultCategory, audience: config.defaultAudience, campus: ["all"] as Campus[], topics: inferTopics(effectiveNotice.title), content_kind: "notice" as const };
   }
 }
 
 export async function fetchNoticeDeadline(id: ServerSourceId, notice: ServerNotice) {
   if (new URL(notice.url).origin !== new URL(sourceConfig(id).url).origin) throw new Error("deadline_source_invalid");
   const result = await enrichNotice(id, notice);
-  if (!result.notice.deadline_checked) throw new Error("deadline_source_unavailable");
-  return result.notice;
-}
-
-async function enrichNotices(id: ServerSourceId, notices: ServerNotice[]) {
-  const enriched: ServerNotice[] = [];
-  const eventCandidates: EventCandidate[] = [];
-  // Keep the one-poster-issue OCR budget, even when ordinary notices sort first.
-  const latestPreview = notices.find(notice => shouldRecognizeCampusEventImages(id, notice.title));
-  for (const notice of notices) {
-    const result = await enrichNotice(id, notice, notice === latestPreview);
-    enriched.push(result.notice);
-    eventCandidates.push(...result.eventCandidates);
-  }
-  return { notices: enriched, eventCandidates };
+  if (!result.deadline_checked) throw new Error("deadline_source_unavailable");
+  return result;
 }
 
 async function rpc(url: string, key: string, name: string, args: Record<string, unknown>) {
@@ -531,13 +473,13 @@ export async function crawlServerSource(id: ServerSourceId) {
   if (!token) return { status: "skipped" as const, count: 0 };
   let finished = false;
   try {
-    const enriched = await enrichNotices(id, parseServerSource(id, await fetchServerSource(id)));
-    await rpc(url, key, "finish_crawl_v2", { p_source_id: id, p_token: token, p_posts: enriched.notices, p_publish: true });
+    const notices = parseServerSource(id, await fetchServerSource(id));
+    const enriched: ServerNotice[] = [];
+    for (const notice of notices) enriched.push(await enrichNotice(id, notice));
+    await rpc(url, key, "finish_crawl_v2", { p_source_id: id, p_token: token, p_posts: enriched, p_publish: true });
     finished = true;
-    await publishAutomaticDeadlines(enriched.notices);
-    if (enriched.eventCandidates.length) await rpc(url, key, "ingest_event_candidates", { p_source_id: id, p_candidates: enriched.eventCandidates });
-    if (id === "campus-events") await publishAutomaticEvents();
-    return { status: "success" as const, count: enriched.notices.length, eventCandidateCount: enriched.eventCandidates.length };
+    await publishAutomaticDeadlines(enriched);
+    return { status: "success" as const, count: enriched.length, eventCandidateCount: 0 };
   } catch (error) {
     const code = error instanceof Error && /^[a-z_]+(?:\d+)?$/.test(error.message) ? error.message : "crawl_failed";
     if (!finished) await rpc(url, key, "finish_crawl_v2", { p_source_id: id, p_token: token, p_posts: [], p_error: code });

@@ -12,12 +12,12 @@ const rpc=vi.hoisted(()=>vi.fn().mockResolvedValue({data:[],error:null}));
 vi.mock("@supabase/supabase-js",()=>({createClient:()=>({
   rpc:()=>({abortSignal:()=>rpc()}),
   from:()=>({select:()=>({eq:()=>({
-    order:()=>({limit:()=>({abortSignal:()=>query()})}),
+    neq:()=>({order:()=>({limit:()=>({abortSignal:()=>query()})})}),
     abortSignal:()=>Promise.resolve({data:[]}),
   })})}),
 })}));
 afterEach(()=>{vi.unstubAllEnvs();vi.clearAllMocks();});
-test("cached and live feeds present the current sports name without removing stopped-source posts", async () => {
+test("cached and live feeds exclude sports by ID and keep other stopped-source posts", async () => {
   const directory = await mkdtemp(join(tmpdir(), "scu24h-source-cache-"));
   try {
     const cache = join(directory, "feed.json");
@@ -32,8 +32,7 @@ test("cached and live feeds present the current sports name without removing sto
     const { getPublicPosts } = await import("@/lib/posts");
     const cached = await getPublicPosts({ preferCache: true });
     expect(cached.sources.map(row => row.id)).toEqual(sources.filter(row => row.enabled).map(row => row.id));
-    expect(cached.sources.find(row => row.id === "campus-events")?.name).toBe("四川大学体育学院");
-    expect(cached.posts).toMatchObject([{ source: "四川大学体育学院" }, historical[1]]);
+    expect(cached.posts).toEqual([historical[1]]);
     query.mockResolvedValueOnce({ data: historical.map(post => ({ source_name: post.source, source_id: post.sourceId })) });
     expect((await getPublicPosts()).posts).toMatchObject(cached.posts);
   } finally {

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { createClient } from "@supabase/supabase-js";
-import { activeSourceNames, currentSourceStatuses } from "@/data/sources";
+import { activeSourceNames, currentSourceStatuses, excludedPublicSourceId } from "@/data/sources";
 import type { Post, PublicFeed, PublicSource } from "@/types";
 
 type DbPost = Record<string, unknown>;
@@ -12,7 +12,7 @@ function withCurrentSources(feed: PublicFeed): PublicFeed {
   return {
     ...feed,
     sources: currentSourceStatuses(feed.sources),
-    posts: feed.posts.map(post => {
+    posts: feed.posts.filter(post => post.sourceId !== excludedPublicSourceId).map(post => {
       const name = activeSourceNames.get(post.sourceId);
       return name && name !== post.source ? { ...post, source: name } : post;
     }),
@@ -47,15 +47,45 @@ function mapPost(row: DbPost): Post {
 }
 
 const maxCacheBytes = 5 * 1024 * 1024;
+const maxSnapshotBytes = 10 * 1024 * 1024;
 
 function cachePath() {
   return process.env.PUBLIC_FEED_CACHE_PATH?.trim() || "";
 }
 
-function isCachedFeed(value: unknown): value is Pick<PublicFeed, "posts" | "sources" | "lastUpdatedAt" | "rankingAvailable"> {
+function localSnapshotPath() {
+  return process.env.SCU24H_LOCAL_SNAPSHOT_FILE?.trim() || "";
+}
+
+function isCachedFeed(value: unknown): value is Pick<PublicFeed, "posts" | "sources" | "lastUpdatedAt" | "rankingAvailable"> & { source?: unknown; nowIso?: unknown } {
   if (!value || typeof value !== "object") return false;
   const feed = value as Record<string, unknown>;
   return Array.isArray(feed.posts) && Array.isArray(feed.sources) && typeof feed.lastUpdatedAt === "string";
+}
+
+async function readLocalSnapshot(nowIso: string): Promise<PublicFeed | null> {
+  const path = localSnapshotPath();
+  if (!path) return null;
+  try {
+    const details = await stat(/* turbopackIgnore: true */ path);
+    if (!details.isFile() || details.size > maxSnapshotBytes) return null;
+    const parsed: unknown = JSON.parse(await readFile(/* turbopackIgnore: true */ path, "utf8"));
+    if (!isCachedFeed(parsed)) return null;
+    const overrideNow = process.env.SCU24H_LOCAL_SNAPSHOT_NOW_ISO?.trim();
+    const fixedClock = Boolean(overrideNow && Number.isFinite(Date.parse(overrideNow)));
+    const source: PublicFeed["source"] = parsed.source === "supabase" ? "supabase" : "cache";
+    return withCurrentSources({
+      posts: parsed.posts,
+      sources: parsed.sources,
+      lastUpdatedAt: parsed.lastUpdatedAt,
+      rankingAvailable: parsed.rankingAvailable === true,
+      source,
+      nowIso: fixedClock && overrideNow ? overrideNow : nowIso,
+      fixedClock,
+    });
+  } catch {
+    return null;
+  }
 }
 
 async function readCachedFeed(nowIso: string): Promise<PublicFeed | null> {
@@ -92,11 +122,15 @@ async function writeCachedFeed(feed: PublicFeed) {
 
 export async function getPublicPosts(options: { preferCache?: boolean } = {}): Promise<PublicFeed> {
   const nowIso = new Date().toISOString();
+  const unavailable: PublicFeed = { posts: [], sources: [], lastUpdatedAt: "", source: "unavailable", rankingAvailable: false, nowIso };
+  if (localSnapshotPath()) {
+    const snapshot = await readLocalSnapshot(nowIso);
+    return snapshot ?? { ...unavailable, snapshotUnavailable: true };
+  }
   if (options.preferCache) {
     const cached = await readCachedFeed(nowIso);
     if (cached) return cached;
   }
-  const unavailable: PublicFeed = { posts: [], sources: [], lastUpdatedAt: "", source: "unavailable", rankingAvailable: false, nowIso };
   const cachedOrUnavailable = async () => (await readCachedFeed(nowIso)) ?? unavailable;
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -105,7 +139,8 @@ export async function getPublicPosts(options: { preferCache?: boolean } = {}): P
     const client=createClient(url,key,{auth:{persistSession:false}});
     const signal = AbortSignal.timeout(8000);
     const [{data,error},sourceResult,rankingResult]=await Promise.all([
-      client.from("posts").select("*").eq("status","published").order("published_at",{ascending:false}).limit(200).abortSignal(signal),
+      client.from("posts").select("*").eq("status","published").neq("source_id", excludedPublicSourceId)
+        .order("published_at",{ascending:false}).limit(200).abortSignal(signal),
       client.from("sources").select("id,name,last_success_at,consecutive_failures").eq("enabled",true).abortSignal(signal),
       client.rpc("get_public_post_click_counts").abortSignal(signal),
     ]);
@@ -122,8 +157,9 @@ export async function getPublicPosts(options: { preferCache?: boolean } = {}): P
     }));
     const sources: PublicSource[] = (sourceResult.data ?? []).map(row => ({id:row.id,name:row.name,lastSuccessAt:row.last_success_at,consecutiveFailures:row.consecutive_failures}));
     const sevenDaysAgo = Date.now() - 7 * 86400000;
-    const officialRankingAvailable = mapped.some((post) => Date.parse(post.publishedAt) >= sevenDaysAgo && post.sourceViewCount != null);
-    const feed = withCurrentSources({ posts:mapped, sources, lastUpdatedAt:mapped.reduce((latest,post)=>post.updatedAt>latest?post.updatedAt:latest,""), source:"supabase", rankingAvailable: officialRankingAvailable, nowIso });
+    const feed = withCurrentSources({ posts: mapped, sources, lastUpdatedAt: "", source: "supabase", rankingAvailable: false, nowIso });
+    feed.rankingAvailable = feed.posts.some(post => Date.parse(post.publishedAt) >= sevenDaysAgo && post.sourceViewCount != null);
+    feed.lastUpdatedAt = feed.posts.reduce((latest, post) => post.updatedAt > latest ? post.updatedAt : latest, "");
     await writeCachedFeed(feed);
     return feed;
   } catch {

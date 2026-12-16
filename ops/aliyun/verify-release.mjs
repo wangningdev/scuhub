@@ -17,9 +17,9 @@ const feed = await posts.json();
 assert.equal(feed.source, "supabase");
 assert(Array.isArray(feed.posts) && Array.isArray(feed.sources));
 // This standalone verifier also runs on hosts without the application source tree.
-const expectedSourceIds = ["jwc", "gs", "xgb", "ygb", "career", "tuanwei", "kyy", "campus-events", "library-feed", "health", "competition"];
+const expectedSourceIds = ["jwc", "gs", "xgb", "ygb", "career", "tuanwei", "kyy", "library-feed", "health", "competition"];
 assert.deepEqual(feed.sources.map(source => source.id).sort(), expectedSourceIds.sort(), "Incorrect active source list");
-assert.equal(feed.sources.find(source => source.id === "campus-events").name, "四川大学体育学院");
+assert(!feed.posts.some(post => post.sourceId === "campus-events"), "Stopped sports source in public posts");
 console.log(JSON.stringify({ database: feed.source, posts: feed.posts.length, sources: feed.sources.length }));
 let home;
 for (const route of ["/", "/featured", "/timeline", "/events", "/sites", "/news", "/ranking", "/sections", "/favorites", "/feedback"]) {

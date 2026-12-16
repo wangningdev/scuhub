@@ -1,3 +1,5 @@
+@import "../color-theme.css";
+
 .adm-auth-shell,
 .adm-workspace {
   color-scheme: inherit;
@@ -36,42 +38,9 @@
   -webkit-font-smoothing: antialiased;
 }
 
-html[data-theme="dark"] .adm-auth-shell,
-html[data-theme="dark"] .adm-workspace {
-  color-scheme: dark;
-  --adm-brand: #F57878;
-  --adm-brand-hover: #FF8F8F;
-  --adm-brand-fill: #A50808;
-  --adm-brand-fill-hover: #BD1212;
-  --adm-brand-soft: rgba(165, 8, 8, 0.22);
-  --adm-brand-border: rgba(245, 120, 120, 0.40);
-  --adm-blue: #F57878;
-  --adm-blue-soft: rgba(165, 8, 8, 0.22);
-  --adm-green: #30D158;
-  --adm-green-soft: rgba(48, 209, 88, 0.18);
-  --adm-amber: #FF9F0A;
-  --adm-amber-soft: rgba(255, 159, 10, 0.18);
-  --adm-bg: #000000;
-  --adm-surface: #1D1D1F;
-  --adm-surface-elevated: #272729;
-  --adm-surface-subtle: rgba(118, 118, 128, 0.22);
-  --adm-glass: rgba(29, 29, 31, 0.80);
-  --adm-sidebar-bg: rgba(29, 29, 31, 0.80);
-  --adm-ink: #F5F5F7;
-  --adm-ink-secondary: #A1A1A6;
-  --adm-muted: #86868B;
-  --adm-line: rgba(255, 255, 255, 0.12);
-  --adm-line-strong: #333336;
-  --adm-soft: rgba(165, 8, 8, 0.22);
-  --adm-shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.38), 0 0 1px rgba(255, 255, 255, 0.08);
-  --adm-shadow-md: 0 14px 36px rgba(0, 0, 0, 0.48), 0 0 1px rgba(255, 255, 255, 0.1);
-  --adm-shadow-lg: 0 28px 72px rgba(0, 0, 0, 0.68), 0 0 1px rgba(255, 255, 255, 0.14);
-}
-
-@media (prefers-color-scheme: dark) {
-  html:not([data-theme="light"]) .adm-auth-shell,
-  html:not([data-theme="light"]) .adm-workspace {
-    color-scheme: dark;
+@variant app-dark {
+  .adm-auth-shell,
+  .adm-workspace {
     --adm-brand: #F57878;
     --adm-brand-hover: #FF8F8F;
     --adm-brand-fill: #A50808;
