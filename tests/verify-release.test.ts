@@ -43,6 +43,11 @@ interface MockServerOverrides {
   sectionDetailEmploymentStatus?: number;
   sectionDetailEmploymentHeading?: string;
   meSourceItems?: string[];
+  meHealthHeading?: string;
+  meOfflineEmpty?: boolean;
+  sidebarSyncTitle?: string | null;
+  sidebarSyncText?: string;
+  sidebarSyncHref?: string;
   publicOrigin?: string;
   includeSsrComments?: boolean;
 }
@@ -113,10 +118,13 @@ function buildMainContent(route: string, overrides: MockServerOverrides = {}): s
         `<article class="directory-card"><strong>体育学院</strong><span>生活服务</span></article>`,
       ].join("");
     case "/me": {
+      if (overrides.meOfflineEmpty) {
+        return `<h1>我的与设置</h1><h2>${overrides.meHealthHeading ?? "0 个官方来源同步状态"}</h2><p class="v2-me-empty">当前离线或未返回分源健康数据。</p>`;
+      }
       const items = (overrides.meSourceItems ?? DEFAULT_ME_SOURCES)
         .map((name) => `<div class="v2-source-health-item status-ok"><strong>${name}</strong></div>`)
         .join("");
-      return `<h1>我的与设置</h1><h2>10 个官方来源同步状态</h2><div class="v2-source-health-grid">${items}</div>`;
+      return `<h1>我的与设置</h1><h2>${overrides.meHealthHeading ?? "10 个官方来源同步状态"}</h2><div class="v2-source-health-grid">${items}</div>`;
     }
     case "/events":
       return `<h1>校园活动</h1><a href="/calendar">打开完整月历</a>`;
@@ -155,6 +163,16 @@ function buildPageHtml(route: string, overrides: MockServerOverrides = {}, custo
     ? "精选"
     : `${ROUTE_EXPECTED_HEADINGS[route as keyof typeof ROUTE_EXPECTED_HEADINGS] ?? "页面"}｜${brandName}`;
 
+  const sidebarSyncTitleAttr = overrides.sidebarSyncTitle === null
+    ? ""
+    : ` title="${overrides.sidebarSyncTitle ?? "点击查看 10 个官方来源分源同步状态"}"`;
+  const sidebarSyncHref = overrides.sidebarSyncHref ?? "/me";
+  const sidebarSyncText = overrides.sidebarSyncText
+    ?? (overrides.includeSsrComments
+      ? "更新于 12/15 01:23 · 可筛 <!-- -->10<!-- --> 源"
+      : "更新于 12/15 01:23 · 可筛 10 源");
+  const sidebarSyncHtml = `<a class="v2-sidebar-sync"${sidebarSyncTitleAttr} href="${sidebarSyncHref}"><i class="sync-dot" aria-hidden="true"></i><span>${sidebarSyncText}</span></a>`;
+
   return [
     `<!DOCTYPE html><html lang="zh-CN"><head>`,
     `<meta charset="utf-8"/>`,
@@ -170,7 +188,7 @@ function buildPageHtml(route: string, overrides: MockServerOverrides = {}, custo
     `<a class="workspace-brand" href="/"><img src="/wanshiwu-mark.svg" alt=""/><div><strong>${brandName}</strong><small>${brandSubtitle}</small></div></a>`,
     `<nav class="workspace-navigation" aria-label="主要导航">${desktopNavHtml}</nav>`,
     `<a href="/feedback"><span>反馈与建议</span></a>`,
-    `<a class="v2-sidebar-sync" title="点击查看 10 个官方来源分源同步状态" href="/me">10 个官方来源同步状态</a>`,
+    sidebarSyncHtml,
     overrides.extraSidebarHtml ?? "",
     `</aside>`,
     `<header class="mobile-header"><a class="workspace-brand" href="/"><div><strong>${brandName}</strong><small class="sr-only">${brandSubtitle}</small></div></a></header>`,
@@ -414,6 +432,20 @@ describe("ops/aliyun/verify-release.mjs positive verification", () => {
     expect(cards.map((c: { title: string }) => c.title)).toEqual(["教务学习", "奖助办事", "科研竞赛", "校园生活"]);
     expect(() => assertSectionsOverviewHtml(html)).not.toThrow();
   });
+
+  test("accepts both live and cached R7 sidebar 10-source sync labels", () => {
+    const liveHtml = buildPageHtml("/", {
+      sidebarSyncTitle: "点击查看 10 个官方来源分源同步状态",
+      sidebarSyncText: "更新于 12/15 01:23 · 可筛 10 源",
+    });
+    expect(() => assertPageHtml("/", liveHtml)).not.toThrow();
+
+    const cachedHtml = buildPageHtml("/", {
+      sidebarSyncTitle: "点击查看 10 个官方来源分源同步状态",
+      sidebarSyncText: "缓存截至 12/15 01:23 · 可筛 10 源",
+    });
+    expect(() => assertPageHtml("/", cachedHtml)).not.toThrow();
+  });
 });
 
 describe("ops/aliyun/verify-release.mjs negative regression proofs", () => {
@@ -542,5 +574,106 @@ describe("ops/aliyun/verify-release.mjs negative regression proofs", () => {
     await expect(verifyRelease({ origin: brokenEmploymentDetail.origin, log: () => {} })).rejects.toThrow(
       /Section query failed/,
     );
+  });
+
+  test("8. rejects sidebar offline empty state and 11-source / 110-source counts", () => {
+    const offlineSidebar = buildPageHtml("/", {
+      sidebarSyncTitle: "点击查看 0 个官方来源分源同步状态",
+      sidebarSyncText: "数据连接暂不可用",
+    });
+    expect(() => assertPageHtml("/", offlineSidebar)).toThrow(/offline\/empty state "数据连接暂不可用"/);
+
+    const elevenSourceSidebar = buildPageHtml("/", {
+      sidebarSyncTitle: "点击查看 11 个官方来源分源同步状态",
+      sidebarSyncText: "更新于 12/15 01:23 · 可筛 11 源",
+    });
+    expect(() => assertPageHtml("/", elevenSourceSidebar)).toThrow(/可筛 10 源/);
+
+    const hundredTenSourceSidebar = buildPageHtml("/", {
+      sidebarSyncTitle: "点击查看 110 个官方来源分源同步状态",
+      sidebarSyncText: "更新于 12/15 01:23 · 可筛 110 源",
+    });
+    expect(() => assertPageHtml("/", hundredTenSourceSidebar)).toThrow(/可筛 10 源/);
+  });
+
+  test("9. rejects mismatched sidebar sync title vs visible text (and missing title or wrong href)", () => {
+    const titleOkVisibleOffline = buildPageHtml("/", {
+      sidebarSyncTitle: "点击查看 10 个官方来源分源同步状态",
+      sidebarSyncText: "数据连接暂不可用",
+    });
+    expect(() => assertPageHtml("/", titleOkVisibleOffline)).toThrow(/offline\/empty state "数据连接暂不可用"/);
+
+    const titleOkVisibleNoCache = buildPageHtml("/", {
+      sidebarSyncTitle: "点击查看 10 个官方来源分源同步状态",
+      sidebarSyncText: "暂无缓存通知",
+    });
+    expect(() => assertPageHtml("/", titleOkVisibleNoCache)).toThrow(/offline\/empty state "暂无缓存通知"/);
+
+    const titleOkVisibleNoPublished = buildPageHtml("/", {
+      sidebarSyncTitle: "点击查看 10 个官方来源分源同步状态",
+      sidebarSyncText: "暂无已发布通知",
+    });
+    expect(() => assertPageHtml("/", titleOkVisibleNoPublished)).toThrow(/offline\/empty state "暂无已发布通知"/);
+
+    const titleOkVisibleZero = buildPageHtml("/", {
+      sidebarSyncTitle: "点击查看 10 个官方来源分源同步状态",
+      sidebarSyncText: "更新于 12/15 01:23 · 可筛 0 源",
+    });
+    expect(() => assertPageHtml("/", titleOkVisibleZero)).toThrow(/可筛 10 源/);
+
+    const titleOkVisibleEleven = buildPageHtml("/", {
+      sidebarSyncTitle: "点击查看 10 个官方来源分源同步状态",
+      sidebarSyncText: "更新于 12/15 01:23 · 可筛 11 源",
+    });
+    expect(() => assertPageHtml("/", titleOkVisibleEleven)).toThrow(/可筛 10 源/);
+
+    const visibleOkTitleMissing = buildPageHtml("/", {
+      sidebarSyncTitle: null,
+      sidebarSyncText: "更新于 12/15 01:23 · 可筛 10 源",
+    });
+    expect(() => assertPageHtml("/", visibleOkTitleMissing)).toThrow(/title must include "10 个官方来源"/);
+
+    const visibleOkTitleZero = buildPageHtml("/", {
+      sidebarSyncTitle: "点击查看 0 个官方来源分源同步状态",
+      sidebarSyncText: "更新于 12/15 01:23 · 可筛 10 源",
+    });
+    expect(() => assertPageHtml("/", visibleOkTitleZero)).toThrow(/title must include "10 个官方来源"/);
+
+    const visibleOkTitleEleven = buildPageHtml("/", {
+      sidebarSyncTitle: "点击查看 11 个官方来源分源同步状态",
+      sidebarSyncText: "更新于 12/15 01:23 · 可筛 10 源",
+    });
+    expect(() => assertPageHtml("/", visibleOkTitleEleven)).toThrow(/title must include "10 个官方来源"/);
+
+    const visibleOkTitle110 = buildPageHtml("/", {
+      sidebarSyncTitle: "点击查看 110 个官方来源分源同步状态",
+      sidebarSyncText: "更新于 12/15 01:23 · 可筛 10 源",
+    });
+    expect(() => assertPageHtml("/", visibleOkTitle110)).toThrow(/title must include "10 个官方来源"/);
+
+    const wrongHref = buildPageHtml("/", {
+      sidebarSyncHref: "/sites",
+    });
+    expect(() => assertPageHtml("/", wrongHref)).toThrow(/must point to \/me/);
+  });
+
+  test("10. rejects /me rendering 0-source offline empty state or 11 sources including 体育学院", () => {
+    const meOfflineZero = buildPageHtml("/me", {
+      meOfflineEmpty: true,
+      meHealthHeading: "0 个官方来源同步状态",
+    });
+    expect(() => assertPageHtml("/me", meOfflineZero)).toThrow(/10-source sync status heading missing on \/me/);
+
+    const meElevenWithSports = buildPageHtml("/me", {
+      meHealthHeading: "11 个官方来源同步状态",
+      meSourceItems: [...DEFAULT_ME_SOURCES, "四川大学体育学院"],
+    });
+    expect(() => assertPageHtml("/me", meElevenWithSports)).toThrow(/10-source sync status heading missing on \/me/);
+
+    const meElevenItemsHeadingTen = buildPageHtml("/me", {
+      meHealthHeading: "10 个官方来源同步状态",
+      meSourceItems: [...DEFAULT_ME_SOURCES, "四川大学体育学院"],
+    });
+    expect(() => assertPageHtml("/me", meElevenItemsHeadingTen)).toThrow(/Expected 10 source health items on \/me, got 11/);
   });
 });

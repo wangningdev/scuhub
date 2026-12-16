@@ -20,6 +20,7 @@ export const BRAND_NAME = "万事屋";
 export const BRAND_SUBTITLE = "所有信息，一次看全";
 export const REMOVED_SUBTITLE = "个人信息小站";
 export const REMOVED_SIDEBAR_LABELS = [REMOVED_SUBTITLE, "官网直达", "常用来源"];
+export const FORBIDDEN_SIDEBAR_SYNC_STATES = ["数据连接暂不可用", "暂无缓存通知", "暂无已发布通知"];
 
 export const EXPECTED_SECTION_TITLES = ["教务学习", "奖助办事", "科研竞赛", "校园生活"];
 export const FORBIDDEN_SECTION_OVERVIEW_TITLES = ["就业发展", "就业实习"];
@@ -350,9 +351,40 @@ export function assertPageHtml(route, html) {
     sidebarText.includes("反馈与建议"),
     `Feedback entry missing in sidebar: ${route}`,
   );
+  const syncLinks = extractBalancedElements(
+    sidebars[0].innerHtml,
+    "a",
+    (attrs) => /\bclass="[^"]*\bv2-sidebar-sync\b[^"]*"/i.test(attrs),
+  );
+  assert.equal(
+    syncLinks.length,
+    1,
+    `Active 10-source sync link (.v2-sidebar-sync) missing or duplicated in sidebar on ${route} (found ${syncLinks.length})`,
+  );
+  const syncLink = syncLinks[0];
+  const syncHref = syncLink.attrs.match(/\bhref=(?:"([^"]*)"|'([^']*)')/i);
+  const syncHrefValue = (syncHref?.[1] ?? syncHref?.[2] ?? "").trim();
+  assert.equal(
+    syncHrefValue,
+    "/me",
+    `Sidebar sync link must point to /me on ${route}, got "${syncHrefValue}"`,
+  );
+  const syncVisibleText = normalizeText(syncLink.innerHtml);
+  for (const forbiddenState of FORBIDDEN_SIDEBAR_SYNC_STATES) {
+    assert(
+      !syncVisibleText.includes(forbiddenState),
+      `Sidebar sync link rendered offline/empty state "${forbiddenState}" on ${route}: "${syncVisibleText}"`,
+    );
+  }
   assert(
-    /10\s*个官方来源/.test(sidebars[0].innerHtml),
-    `Active 10-source sync link missing in sidebar: ${route}`,
+    /(?:^|[^\d])可筛\s*10\s*源(?:$|[^\d])/.test(syncVisibleText),
+    `Sidebar sync link visible text must include "可筛 10 源" on ${route}, got "${syncVisibleText}"`,
+  );
+  const syncTitleMatch = syncLink.attrs.match(/\btitle=(?:"([^"]*)"|'([^']*)')/i);
+  const syncTitle = (syncTitleMatch?.[1] ?? syncTitleMatch?.[2] ?? "").trim();
+  assert(
+    /(?:^|[^\d])10\s*个官方来源(?:$|[^\d])/.test(syncTitle),
+    `Sidebar sync link title must include "10 个官方来源" on ${route}, got "${syncTitle}"`,
   );
 
   const desktopNav = extractNavLinks(visibleBody, "workspace-navigation");
@@ -425,7 +457,7 @@ export function assertPageHtml(route, html) {
 
   if (route === "/me") {
     const mainText = normalizeText(main.innerHtml);
-    assert(/10\s*个官方来源同步状态/.test(mainText), "10-source sync status heading missing on /me");
+    assert(/(?:^|[^\d])10\s*个官方来源同步状态/.test(mainText), "10-source sync status heading missing on /me");
     const healthItems = extractBalancedElements(
       main.innerHtml,
       "div",

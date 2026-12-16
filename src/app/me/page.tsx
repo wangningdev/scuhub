@@ -3,7 +3,7 @@ import { CampusWorkspace } from "@/components/campus-workspace";
 import { sites } from "@/data/sites";
 import { getPublicPosts } from "@/lib/posts";
 
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "我的",
   description: "在当前设备管理身份偏好、浅深色外观、收藏、已读记录、截止提醒与来源状态。",
