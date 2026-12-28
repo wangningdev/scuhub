@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { ogTextPaths } from "@/lib/og-text-paths";
 export const alt = "万事屋｜个人信息小站";
@@ -9,7 +11,8 @@ function OutlinedText({ name, color = "#25272b" }: { name: keyof typeof ogTextPa
   return <svg width={text.width} height={text.height} viewBox={`0 0 ${text.width} ${text.height}`} role="img" aria-label={text.text}><path d={text.path} fill={color} /></svg>;
 }
 
-export default function OpenGraphImage() {
+export default async function OpenGraphImage() {
+  const mark = await readFile(join(process.cwd(), "public/wanshiwu-mark.svg"), "base64");
   return new ImageResponse(
     <div
       style={{
@@ -33,20 +36,7 @@ export default function OpenGraphImage() {
           fontWeight: 700,
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            width: 60,
-            height: 60,
-            borderRadius: 14,
-            background: "#9a0000",
-            color: "white",
-          }}
-        >
-          <svg width="60" height="60" viewBox="0 0 64 64"><path d="M16 18H48M25 29H44L40 47C39.5 49 37 50 33 48M32 19C31 34 25 44 17 49" fill="none" stroke="white" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        </div>
+        <img src={`data:image/svg+xml;base64,${mark}`} width={60} height={60} alt="" />
         <OutlinedText name="brand" />
       </div>
       <div

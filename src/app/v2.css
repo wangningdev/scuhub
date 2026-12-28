@@ -58,19 +58,6 @@ body {
   border-radius: 10px;
 }
 
-.v2-sidebar .workspace-brand > img {
-  width: 34px;
-  height: 34px;
-  flex: 0 0 34px;
-  border-radius: 9px;
-}
-
-.v2-sidebar .workspace-brand strong {
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
 .v2-sidebar .workspace-brand small {
   font-size: 11.5px;
   color: var(--ink-muted-48);
@@ -3229,20 +3216,6 @@ html:has(.v2-deadline-overview) {
     min-width: 0;
   }
 
-  .v2-mobile-header .workspace-brand > img {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    flex-shrink: 0;
-  }
-
-  .v2-mobile-header .workspace-brand strong {
-    font-size: 17px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    white-space: nowrap;
-  }
-
   .v2-mobile-header-actions {
     display: flex;
     align-items: center;
@@ -3713,19 +3686,6 @@ html:has(.v2-deadline-overview) {
   .v2-mobile-header {
     padding: 4px 8px;
     gap: 6px;
-  }
-
-  .v2-mobile-header .workspace-brand {
-    gap: 5px;
-  }
-
-  .v2-mobile-header .workspace-brand > img {
-    width: 26px;
-    height: 26px;
-  }
-
-  .v2-mobile-header .workspace-brand strong {
-    font-size: 14.5px;
   }
 
   .v2-mobile-header-actions {

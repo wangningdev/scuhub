@@ -8,6 +8,8 @@
 }
 
 :root {
+  --brand-icon: url("/wanshiwu-mark.svg");
+  --brand-horizontal: url("/wanshiwu-horizontal-on-light.svg");
   --page-gutter: max(28px, calc(50vw - 688px));
 
   /* Typography */
@@ -94,6 +96,8 @@ html[data-theme-switching="1"] *::after {
 }
 
 @variant app-dark {
+  --brand-icon: url("/wanshiwu-icon-on-dark.svg");
+  --brand-horizontal: url("/wanshiwu-horizontal-on-dark.svg");
   --primary: #f58585;
   --primary-fill: #b51818;
   --primary-fill-hover: #c91d1d;
@@ -442,29 +446,30 @@ dialog::backdrop {
   opacity: 0.88;
 }
 
-.workspace-sidebar .workspace-brand > img {
+.brand-icon {
+  display: block;
+  flex: none;
   width: 38px;
   height: 38px;
-  flex: 0 0 38px;
-  border-radius: 0;
+  background: var(--brand-icon) center / contain no-repeat;
+}
+
+.brand-horizontal {
   display: block;
-  box-shadow: none;
+  width: 108px;
+  max-width: 100%;
+  aspect-ratio: 288 / 84;
+  background: var(--brand-horizontal) center / contain no-repeat;
 }
 
-.workspace-sidebar .workspace-brand div {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.workspace-sidebar .workspace-brand strong {
-  font-family: var(--font-display);
-  font-size: 19px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.3px;
-  color: var(--ink);
-  white-space: nowrap;
+/* The sidebar mockup pairs a separate 38px mark with just the lettering
+   on the right of the 288×84 lockup (94px wide at the mockup's scale). */
+.workspace-sidebar .brand-horizontal,
+.adm-brand .brand-horizontal {
+  width: 62px;
+  height: 23px;
+  background-size: 94px auto;
+  background-position: right center;
 }
 
 .workspace-sidebar .workspace-brand small {
@@ -633,8 +638,14 @@ dialog::backdrop {
 }
 
 .mobile-bottom-nav,
-.mobile-workspace-header {
+.mobile-workspace-header,
+.mobile-workspace-header .brand-icon,
+.mobile-workspace-header .workspace-brand small {
   display: none;
+}
+
+.mobile-workspace-header .workspace-brand > div {
+  min-width: 0;
 }
 
 /* ==========================================================================
@@ -2768,28 +2779,6 @@ dialog::backdrop {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-  }
-  .mobile-workspace-header .workspace-brand > img {
-    width: 24px;
-    height: 24px;
-    flex: 0 0 24px;
-    border-radius: 0;
-    display: block;
-    box-shadow: none;
-  }
-  .mobile-workspace-header .workspace-brand div {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-  }
-  .mobile-workspace-header .workspace-brand strong {
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--ink);
-    white-space: nowrap;
-  }
-  .mobile-workspace-header .workspace-brand small {
-    display: none;
   }
   .mobile-header-actions {
     order: 1;

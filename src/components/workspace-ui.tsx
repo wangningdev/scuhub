@@ -97,10 +97,7 @@ export function Header() {
     <header className="app-header">
       <div className="workspace header-inner">
         <Link href="/" className="wordmark">
-          <span className="logo-mark">万</span>
-          <span>
-            万事屋
-          </span>
+          <span className="brand-horizontal"><span className="sr-only">万事屋</span></span>
           <span className="brand-caption">个人信息小站</span>
         </Link>
         <nav className="desktop-nav" aria-label="主导航">
@@ -126,7 +123,7 @@ export function Header() {
         }}
       >
         <div className="dialog-heading">
-          <b>万事屋</b>
+          <b className="brand-horizontal"><span className="sr-only">万事屋</span></b>
           <button
             className="icon-button"
             aria-label="关闭导航菜单"

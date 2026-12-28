@@ -264,7 +264,7 @@ export default function AdminDashboard({ initialView = "overview" }: { initialVi
   if (!authenticated) return <main className="adm-auth-shell">
     <Link className="adm-auth-back" href={publicPageHref("/featured")}><ArrowLeft size={16} />返回万事屋</Link>
     <section className="adm-auth-card" aria-labelledby="adm-login-title">
-      <span className="adm-brand-mark">万</span><span className="adm-eyebrow">WANSHIWU · ADMIN</span>
+      <span className="adm-brand-mark brand-icon" role="img" aria-label="万事屋" /><span className="adm-eyebrow">WANSHIWU · ADMIN</span>
       <h1 id="adm-login-title">网站管理后台</h1><p>查看网站访问情况，认真处理每一条建议。</p>
       {authenticated === null ? <div className="adm-auth-check" role="status"><LoaderCircle className="adm-spin" size={21} />正在检查登录状态…</div> : <form onSubmit={login}>
         <label htmlFor="adm-access-code">管理员访问码</label><div className="adm-password"><LockKeyhole size={17} /><input id="adm-access-code" type="password" autoComplete="current-password" value={code} onChange={(event) => setCode(event.target.value)} placeholder="输入管理员访问码" required disabled={!configured || loggingIn} /></div>
@@ -283,7 +283,7 @@ export default function AdminDashboard({ initialView = "overview" }: { initialVi
 
   return <div className="adm-workspace">
     <aside className="adm-sidebar">
-      <Link className="adm-brand" href="/admin"><span className="adm-brand-mark">万</span><span><strong>万事屋</strong><small>网站管理后台</small></span></Link>
+      <Link className="adm-brand" href="/admin"><span className="adm-brand-mark brand-icon" aria-hidden="true" /><span><strong className="brand-horizontal"><span className="sr-only">万事屋</span></strong><small>网站管理后台</small></span></Link>
       <span className="adm-nav-label">工作空间</span><nav aria-label="后台导航"><Link className={initialView === "overview" ? "adm-nav-active" : ""} href="/admin" aria-current={initialView === "overview" ? "page" : undefined}><BarChart3 size={18} />网站概览</Link><Link className={initialView === "feedback" ? "adm-nav-active" : ""} href="/admin/feedback" aria-current={initialView === "feedback" ? "page" : undefined}><MessageSquare size={18} />反馈管理{dashboard?.totals.pending ? <b>{number(dashboard.totals.pending)}</b> : null}</Link></nav>
       <div className="adm-sidebar-bottom"><div className="adm-auto-note"><ShieldCheck size={17} /><div><strong>信息自动更新</strong><p>截止日期与活动由系统自动判断，无需人工审核。</p></div></div><Link href={publicPageHref("/feedback")}><MessageSquare size={16} />查看反馈入口<ArrowUpRight size={14} /></Link><Link href={publicPageHref("/featured")}><ArrowLeft size={16} />返回网站<ArrowUpRight size={14} /></Link><button onClick={logout} disabled={loggingOut}><LogOut size={16} />{loggingOut ? "正在退出…" : "退出登录"}</button></div>
     </aside>

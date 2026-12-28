@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
   Bell,
@@ -1441,23 +1440,27 @@ export function CampusWorkspace({
     ? `${selectedDateKey} 当天已收录 ${displayedFeaturedPosts.length} 项日程`
     : `当前共有 ${featuredPostList.length} 条精选动态`;
 
+  const homeLink = (
+    <Link
+      className="workspace-brand"
+      href="/"
+      onClick={(event) => handleWorkspaceLink(event, "featured", "/")}
+    >
+      <span className="brand-icon" aria-hidden="true" />
+      <div>
+        <strong className="brand-horizontal"><span className="sr-only">万事屋</span></strong>
+        <small>所有信息，一次看全</small>
+      </div>
+    </Link>
+  );
+
   return (
     <div className="campus-app v2-shell">
       <VisitTracker view={currentView} />
 
       {/* Desktop B Left Sidebar (220px) */}
       <aside className="workspace-sidebar v2-sidebar">
-        <Link
-          className="workspace-brand"
-          href="/"
-          onClick={(e) => handleWorkspaceLink(e, "featured", "/")}
-        >
-          <Image src="/wanshiwu-mark.svg" alt="" width={36} height={36} priority />
-          <div>
-            <strong>万事屋</strong>
-            <small>所有信息，一次看全</small>
-          </div>
-        </Link>
+        {homeLink}
 
         <div className="sidebar-identity">
           <span>我的身份</span>
@@ -1552,17 +1555,7 @@ export function CampusWorkspace({
 
       {/* Mobile A Lightweight Top Bar */}
       <header className="mobile-workspace-header v2-mobile-header">
-        <Link
-          className="workspace-brand"
-          href="/"
-          onClick={(e) => handleWorkspaceLink(e, "featured", "/")}
-        >
-          <Image src="/wanshiwu-mark.svg" alt="" width={32} height={32} priority />
-          <div>
-            <strong>万事屋</strong>
-            <small className="sr-only">所有信息，一次看全</small>
-          </div>
-        </Link>
+        {homeLink}
 
         <div className="v2-mobile-header-actions">
           <div className="v2-mobile-identity-wrap" ref={identityMenuRef}>
