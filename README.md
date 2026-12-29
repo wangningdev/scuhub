@@ -1,61 +1,101 @@
-# 万事屋
+<div align="center">
 
-面向四川大学学生的个人信息小站，提供精选、全部动态、热点榜、校园网站导航，以及自动识别的截止事项和校园活动。项目只读取公开页面并跳转原网站，不访问登录后的个人数据。
+<img src="https://scuhub.cc.cd/opengraph-image" alt="万事屋｜个人信息小站" width="100%">
 
-## 本地运行
+# 万事屋 · SCU Hub
 
-需要 Node.js 22。安装依赖后运行：
+**四川大学校园信息小站**
+
+把散落在教务处、学工部、研究生院和图书馆里的重要通知，整理成一张不吵、不绕、不容易错过的校园信息流。
+
+[![在线体验](https://img.shields.io/badge/在线体验-scuhub.cc.cd-9a0000?style=flat-square)](https://scuhub.cc.cd/featured)
+[![Next.js](https://img.shields.io/badge/Frontend-Next.js-black?style=flat-square)](https://nextjs.org/)
+[![PWA](https://img.shields.io/badge/Web%20App-PWA-5c2d91?style=flat-square)](https://scuhub.cc.cd/manifest.webmanifest)
+
+[打开万事屋](https://scuhub.cc.cd/featured) · [校园网站导航](https://scuhub.cc.cd/sites) · [反馈与建议](https://scuhub.cc.cd/feedback)
+
+</div>
+
+> [!NOTE]
+> 万事屋是个人维护的非官方信息聚合站，不替代任何校内部门。通知内容、截止时间与办理要求，请始终以链接指向的官方原文为准。
+
+## 为什么是「万事屋」
+
+校园信息从来不缺，缺的是一个好找、好读、好记的入口。
+
+选课、缴费、评奖、竞赛、医保和讲座散在不同官网；点进去才知道自己能不能看；明明只需要记住一个截止日期，却要先翻完一整篇通知。
+
+所以万事屋不制造新的信息源，只负责三件事：
+
+- **收拢**：把 10 个官方公开来源放进同一条信息流。
+- **理解**：按本科生 / 研究生身份筛选，归类主题，识别截止时间。
+- **提醒**：该看的先看，该记的放进日历，不靠「我好像在哪见过」。
+
+少开十个标签页，多留一点注意力给正事。
+
+## 现在能做什么
+
+| 场景 | 你得到什么 | 入口 |
+| --- | --- | --- |
+| 只想先看重点 | 自动整理适合当前身份的动态，优先呈现重要信息与临近截止事项 | `/featured` |
+| 想集中浏览通知 | 按主题、来源、时间和已读状态筛选校园动态 | `/timeline`、`/sections` |
+| 想知道大家在关注什么 | 按近 7 天官网公开浏览量生成热点榜，口径直接摆在明面上 | `/ranking` |
+| 怕忘记截止时间 | 在月历中查看已确认截止事项，并把提醒留在自己的设备上 | `/calendar` |
+| 找不到办事入口 | 汇集常用官网、教务系统和校园服务，搜索精确站名可直达 | `/sites` |
+| 想把重要的留着 | 收藏通知与网站，保留已读记录和个人偏好，下次接着看 | `/favorites`、`/me` |
+
+## 信息来源
+
+当前同步的公开来源覆盖这些校园场景：
+
+- **教学与培养**：教务处、研究生院、学科竞赛管理
+- **学生事务**：党委学生工作部、研究生工作部、校团委
+- **校园服务**：图书馆、校医院、就业指导中心
+- **科研申报**：科学技术发展研究院
+
+每条动态保留官方原文链接。页面会显示缓存更新时间与各来源最近一次成功同步的时间；单个来源滞后，不影响其他来源继续展示。
+
+## 少一点打扰，多一点信任
+
+- **零账号**：不注册、不登录，不要求提供学校账号或密码。
+- **本地优先**：身份偏好、浅深色设置、收藏、已读记录与截止提醒，仅保存在当前浏览器和设备。
+- **来源可追溯**：万事屋负责整理和指路，信息解释权始终属于原发布单位。
+- **口径可检查**：热点榜不靠标题党，只按官网公开浏览量排序，并明确展示统计周期。
+- **允许不完美**：自动分类与截止识别可能延迟或出错。碰到重要事项，请点回原文再确认一次。
+
+## 技术一览
+
+- **前端**：Next.js（App Router）、React、Tailwind CSS
+- **数据**：Supabase 存放聚合结果与来源状态
+- **交付**：响应式 Web 与 PWA Web App Manifest
+- **边缘网络**：Cloudflare
+
+```text
+官方公开页面 ──> 来源同步与结构化 ──> Supabase ──> Next.js 页面
+                                         └──────> 来源状态与更新时间
+
+浏览器本地 ──> 身份偏好 / 收藏 / 已读 / 截止提醒
+```
+
+## 本地开发与运维
+
+需要 Node.js 22。本地运行、Supabase 配置、内容维护、检查命令与部署说明见 [`DEVELOPMENT.md`](./DEVELOPMENT.md)。
 
 ```bash
 npm install
 npm run dev
 ```
 
-未配置 Supabase 时，首页与信息页自动使用 `src/data/posts.ts` 的人工维护数据，网站仍可完整运行。
+## 反馈与参与
 
-## Supabase 配置
+发现通知漏报、分类不准、链接失效，或者只是有个好点子：
 
-1. 创建 Supabase 项目，按文件名顺序在 SQL Editor 中执行 `supabase/migrations/` 下的全部迁移。
-2. 复制 `.env.example` 为 `.env.local`，填写项目 URL、匿名密钥、服务角色密钥，并生成随机的 `LINK_REPORT_SALT`。
-3. Vercel 设置同名环境变量。`SUPABASE_SERVICE_ROLE_KEY` 和 `LINK_REPORT_SALT` 只能作为服务端变量，禁止使用 `NEXT_PUBLIC_` 前缀。
-4. 当前华为云香港服务器每 10 分钟采集可直接访问的来源；研究生院、校团委和就业网仍受服务器出口访问限制。就业网通过本机每 30 分钟补采集，启动方式见 [`ops/browser-source-helper/README.md`](ops/browser-source-helper/README.md)。研究生院、校团委的实际补采集尚未验证成功。GitHub Actions、Cloudflare 和 Vercel 不承担生产写入。
+- 站内提交：[反馈与建议](https://scuhub.cc.cd/feedback)
+- GitHub 提交：[新建 Issue](../../issues/new)
+- 来源方更正或下架：附上对应通知链接和具体诉求，在站内反馈中注明即可
 
-Supabase 的公开策略只允许读取 `published` 通知和启用的来源。采集、人工运营及失效链接反馈均通过服务角色执行。
+写清楚「出现在哪个页面、看到了什么、原本想做什么」，处理起来最快。请勿提交密码、证件号码等敏感信息。
 
-## 内容维护
+---
 
-- 校园入口：`src/data/sites.ts`。上线前应人工打开标记为 `needs-manual` 的登录型入口。
-- 手工通知回退：`src/data/posts.ts`。自动采集稳定运行 7 天后，页面会优先使用 Supabase 数据。
-- `src/data/sources.ts` 启用 10 个通知源（教务处、研究生院、学工部、研工部、就业指导中心、校团委、科研院、图书馆服务通知、校医院学生医保、学科竞赛）。体育学院、心理健康教育中心、出版社、后勤保障部、保卫处、档案馆和财务处停采。17 个独立官网入口均保留。
-- [研究生院首页](https://gs.scu.edu.cn/) 的“通知公告”沿用既有首页样本。命令行访问返回 HTTP 412，当前栏目和真实浏览器通路仍待核验，详见[浏览器工具说明](ops/browser-source-helper/README.md)。培养工作仅为独立导航。
-- 新装按日期应用迁移。已应用 `202612140001_collection_source_scope.sql` 的库，后续增量为 `202612150001_disable_campus_events.sql`，只停用 `campus-events`，保留历史数据。应用在公开通知、API 和日历的共同读取入口按此 ID 排除体育学院的通知及活动。旧缓存与固定快照只在读取时过滤，其他停采源的历史通知继续展示。
-- 通知采用 `src/lib/taxonomy.ts` 的唯一主要主题和固定板块归属。“报名、项目、活动”等泛词不单独触发分类。单独运行 `npm run sync:taxonomy` 会同步 17 行，并重新分类启用源的历史通知（保留人工分类覆盖），仅切换采集范围无需执行此命令。
-- 校医院学生医保最新政策按栏目读取，保留普通通知和短标题。图书馆只取综合新闻的服务通知（`typeId=32063411`），学科竞赛保留原列表与详情 API。
-- 截止事项：系统从官网正文自动判断明确的截止时间或报名区间终点，直接发布倒计时，无需人工审核。日期含糊或原文不可用时不猜测，后续采集自动重试；保留已有人工修正。旧候选可用 `npm run reconcile:deadlines` 预览判断，加 `-- --apply` 写入。
-- `npm run reconcile:events` 处理启用源的现有活动候选。旧参数 `-- --refresh-source` 返回 `source_disabled` 并跳过处理。`/admin/review` 为自动更新说明页，原人工审核和登录接口已停用。
-- 浏览入口：默认首页与 `/featured` 展示精选，`/timeline` 为全部动态，`/ranking` 为热点榜，`/events` 展示本月活动（含进行中的展览等跨月活动）；桌面和手机导航保持一致。精选先筛选学生相关事项，再按发布时间倒序；顶部单独展示未来 14 个自然日内的学生截止事项，按截止时间排序，不以浏览量直接代替重要性。
-- 人工修正：把字段名加入 `manual_overrides` 后，后续采集不会覆盖对应字段。
-
-## 检查命令
-
-```bash
-npm run lint
-npm run typecheck
-npm test
-npm run build
-npm run check:links
-```
-
-`npm run crawl` 需要 Supabase 服务端环境变量。采集器为每个来源独立重试，记录 `crawl_runs`，任一来源失败时会在其他来源完成后以失败状态结束任务。采集成功的公开通知会直接发布；同一规范化 URL 不会重复写入。
-
-## 部署
-
-将仓库连接到 Vercel，使用默认 Next.js 设置即可。`main` 分支作为生产环境，Pull Request 自动获得预览环境。正式域名确定后，将 `NEXT_PUBLIC_SITE_URL` 改为完整 HTTPS 地址，用于 sitemap、robots 和分享元数据。
-
-当前已验证的部署为华为云香港 Debian 12，部署、健康检查、失败回滚、Nginx 和十分钟采集配置见 [`ops/huawei/README.md`](ops/huawei/README.md)。应用运行凭据单独保存在服务器受限环境文件中，不随代码提交。就业网本机补采集与浏览器导出方式见 [`ops/browser-source-helper/README.md`](ops/browser-source-helper/README.md)；此版本未上线 Muse 自动上传接口。
-
-原有腾讯云与阿里云部署脚本分别保留在 `ops/tencent/` 和 `ops/aliyun/`，Vercel 可用于预览。正式域名、HTTPS 和 DNS 需按实际部署配置。
-
-## 隐私与边界
-
-站内收藏、身份、校区和关注分类只存储在当前浏览器的 `scu24h.preferences.v2` 中，并自动迁移旧版偏好。匿名统计不记录搜索文本；失效链接反馈与通知点击均不保存原始 IP，只保存按日加盐哈希用于防刷。排行榜只使用来源官网公开显示的浏览量。万事屋是面向川大学生的个人信息小站，所有办理要求以原网站内容为准。
+愿你的通知都有人管，截止日期都不在昨天。
