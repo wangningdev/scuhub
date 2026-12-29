@@ -4,7 +4,7 @@
 
 ## 研究生院通知公告
 
-[华西临床医学院 2026 年入学说明](https://yjs.cd120.com/contents/431/7948.html)将研究生院相关通知指向官网首页。[学校教师工作部的通知](https://jgb.scu.edu.cn/info/1021/2344.htm)引用过 `/info/1092/…` 等详情地址。[既有验收记录](../aliyun/acceptance.md)与仓库样本保留了首页“通知公告”的依据。定时采集、浏览器任务、书签和手动快照均以 `https://gs.scu.edu.cn/` 为入口，只取 `.notlic.fr > .hd > ul:first-child > li` 列表，同源详情需有官方发布日期。培养工作页仅为网站导航。
+[华西临床医学院 2026 年入学说明](https://yjs.cd120.com/contents/431/7948.html)将研究生院相关通知指向官网首页。[学校教师工作部的通知](https://jgb.scu.edu.cn/info/1021/2344.htm)引用过 `/info/1092/…` 等详情地址。定时采集、浏览器任务、书签和手动快照均以 `https://gs.scu.edu.cn/` 为入口，只取 `.notlic.fr > .hd > ul:first-child > li` 列表，同源详情需有官方发布日期。培养工作页仅为网站导航。
 
 2026-12-14 命令行访问返回 HTTP 412，浏览器控制端不可用。上述证据未证明存在独立“更多”页，也无法确认现网 DOM 仍与样本相同。正常访问恢复后需核对首页栏目名称、列表与详情，再验证导出和快照校验。遇验证请停止，不尝试绕过。
 
@@ -41,14 +41,6 @@ node ops/browser-source-helper/import-snapshot.mjs "C:\Users\你的用户名\Dow
 
 ## 运行文件
 
-运行需要项目已安装的依赖及 Microsoft Edge。浏览器资料、诊断、桥接代码与日志位于被 Git 忽略的 `build/browser-source-helper/`，采集日志为 `last-run.log`。首次启动会在该目录安装 `playwright-core`。全来源入口 `启动补充采集.cmd` 仍需逐个确认页面能正常显示；目前建议使用就业专用入口。
+运行需要项目已安装的依赖及 Microsoft Edge。浏览器资料、诊断、桥接代码与日志位于被 Git 忽略的 `build/browser-source-helper/`，采集日志为 `last-run.log`。首次启动会在该目录安装 `playwright-core`。
 
 本工具不会创建开机任务，也不会修改其他机器上的采集计划。网站在本机离线时继续展示已有通知。
-
-
-
-## 使用 Muse 云端浏览器采集
-
-如果 Muse（muse.ai）的浏览器可以正常打开这两个官网，可以将 `Muse采集任务.md` 与 `export-public-notices.js` 一并交给它，要求交付兼容现有导入器的原始 JSON。已打包文件位于 `build/browser-source-helper/Muse公告采集任务包.zip`。该任务包只包含采集说明及公开网页导出脚本，不含项目配置或密钥。
-
-这条方案目前仍待 Muse 的实际导出文件验证。现有 `import-snapshot.mjs --check` 可先只读校验，再运行正式导入；需要在采集后 30 分钟内处理。面向 Muse 的自动上传接口尚未部署，当前没有向 Muse 提供服务器访问权限或数据库凭据。

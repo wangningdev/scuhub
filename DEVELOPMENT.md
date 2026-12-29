@@ -52,7 +52,7 @@ npm run check:links
 
 将仓库连接到 Vercel，使用默认 Next.js 设置即可。`main` 分支作为生产环境，Pull Request 自动获得预览环境。正式域名确定后，将 `NEXT_PUBLIC_SITE_URL` 改为完整 HTTPS 地址，用于 sitemap、robots 和分享元数据。
 
-当前已验证的部署为华为云香港 Debian 12，部署、健康检查、失败回滚、Nginx 和十分钟采集配置见 [`ops/huawei/README.md`](ops/huawei/README.md)。应用运行凭据单独保存在服务器受限环境文件中，不随代码提交。就业网本机补采集与浏览器导出方式见 [`ops/browser-source-helper/README.md`](ops/browser-source-helper/README.md)；此版本未上线 Muse 自动上传接口。
+当前已验证的部署为华为云香港 Debian 12，部署、健康检查、失败回滚、Nginx 和十分钟采集配置见 [`ops/huawei/README.md`](ops/huawei/README.md)。应用运行凭据单独保存在服务器受限环境文件中，不随代码提交。就业网本机补采集与浏览器导出方式见 [`ops/browser-source-helper/README.md`](ops/browser-source-helper/README.md)。
 
 生产发布使用 `ops/huawei/`。`ops/aliyun/` 仅保留香港发布仍在使用的便携打包、运行单元、来源导入和验收入口。Vercel 可用于预览；正式域名与 HTTPS 以 `ops/huawei/README.md` 为准。
 

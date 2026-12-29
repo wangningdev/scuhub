@@ -18,7 +18,7 @@
 
 配置仅保存在服务器受限环境文件，不写入仓库、浏览器代码或公开页面。后台页面和 API 要求请求匹配可信来源。管理来源为 HTTP 时，仅允许 `localhost`、`127.0.0.1` 和 `[::1]`。应用在读取访问码、会话或反馈数据前拒绝不符合要求的请求。会话为八小时 HttpOnly、SameSite 严格 Cookie，HTTPS 站点启用 Secure。登录十次/十五分钟限流，改动接口校验可信来源，所有后台响应禁止缓存。HTTPS 独立入口应保留请求的 Host，并由终止 HTTPS 的受信代理覆盖协议转发头。应用进程仅监听回环地址。
 
-阿里云公网 HTTP 代理已有后台页面和私有管理 API 限制。华为云仓库模板拒绝公网 HTTP 下的 `/admin`、`/api/admin` 及其子路径，服务器需发布并重载该模板。Windows 上在项目目录运行 `powershell -ExecutionPolicy Bypass -File scripts/open-admin.ps1`，使用现有 `~/.ssh/ALIYUN.pem` 私钥建立阿里云加密连接并打开 `http://localhost:33025/admin`，访问码沿用服务器已有管理员配置。脚本使用仓库中已核对的服务器公钥，不关闭主机验证，可以用 `-IdentityFile` 指定现有 SSH 私钥。脚本输出通道进程号，使用完后关闭通道。公众反馈和访问统计使用公开站点来源，定时采集也独立运行。以后配置可信 HTTPS 时，可将后台来源改为独立 HTTPS 地址，并调整反向代理规则。
+生产站点通过 Cloudflare 与服务器 HTTPS 提供后台，HTTP 层的 `/admin`、`/api/admin` 及其子路径直接返回 404。`ADMIN_SITE_URL` 应设为实际使用的后台 HTTPS 来源；未配置时沿用 `NEXT_PUBLIC_SITE_URL`，两项均留空时只允许回环开发访问。证书、反向代理、发布与验收见 [`ops/huawei/README.md`](../ops/huawei/README.md)。公众反馈和访问统计使用公开站点来源，定时采集独立运行。
 
 ## 数据口径与隐私
 

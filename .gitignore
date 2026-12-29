@@ -39,9 +39,6 @@ yarn-error.log*
 .vercel
 /supabase/.temp/
 
-# Private administration evidence stays on this machine.
-/artifacts/deployment/admin-*.jpg
-
 # typescript
 *.tsbuildinfo
 next-env.d.ts
