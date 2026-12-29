@@ -849,7 +849,7 @@ test("sidebar places a safe external GitHub link below feedback", async () => {
   const githubLink = footerLinks[feedbackIndex + 1];
 
   expect(feedbackIndex).toBeGreaterThanOrEqual(0);
-  expect(githubLink.textContent?.trim()).toBe("Github");
+  expect(githubLink.textContent?.trim()).toBe("GitHub 仓库");
   expect(githubLink.getAttribute("href")).toBe("https://github.com/wangningdev/scuhub");
   expect(githubLink.getAttribute("target")).toBe("_blank");
   expect(githubLink.getAttribute("rel")).toBe("noopener noreferrer");

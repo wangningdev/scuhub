@@ -1534,7 +1534,7 @@ export function CampusWorkspace({
             rel="noopener noreferrer"
           >
             <ExternalLink size={16} aria-hidden="true" />
-            <span>Github</span>
+            <span>GitHub 仓库</span>
           </a>
           <Link
             className="v2-sidebar-sync"
@@ -3153,7 +3153,7 @@ export function CampusWorkspace({
                 rel="noopener noreferrer"
               >
                 <ExternalLink size={18} aria-hidden="true" />
-                <span>Github</span>
+                <span>GitHub 仓库</span>
               </a>
             </nav>
             <p className="v2-more-menu-note">
