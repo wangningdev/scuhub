@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { load } from "cheerio";
+import { parse, type HTMLElement } from "node-html-parser";
 import { extractDeadline, type DeadlineCandidate } from "./crawler/deadline";
 import { publishAutomaticDeadlines } from "./automatic-deadlines";
 import { activeSourceIds, isEnabledSourceId, type ActiveSourceId } from "@/data/sources";
@@ -112,18 +112,21 @@ function parseListDate(id: ServerSourceId, date: string, year: string) {
 function parseStrictHtml(id: ServerSourceId, html: string): ServerNotice[] {
   const config = sourceConfig(id);
   if (config.kind !== "strict-html") throw new Error("invalid_adapter");
-  const $ = load(html);
+  const root = parse(html);
   const notices = new Map<string, ServerNotice>();
-  $(config.row).slice(0, 30).each((_, element) => {
-    const row = $(element);
-    const anchor = row.find("a").first();
-    const url = normalizeSameHostUrl(anchor.attr("href") ?? "", config.url, true);
-    const published_at = parseListDate(id, row.find(config.date).first().text(), row.find(config.year).first().text());
-    const title = (anchor.attr("title") || row.find(config.title).first().text()).replace(/\s+/g, " ").trim();
-    if (!url || !published_at || title.length < 2 || title.length > 500) return;
+  const rows = root.querySelectorAll(config.row);
+  for (const row of rows.slice(0, 30)) {
+    const anchor = row.querySelector("a");
+    const url = normalizeSameHostUrl(anchor?.getAttribute("href") ?? "", config.url, true);
+    const date = config.date ? row.querySelector(config.date)?.textContent ?? "" : "";
+    const year = config.year ? row.querySelector(config.year)?.textContent ?? "" : "";
+    const published_at = parseListDate(id, date, year);
+    const fallbackTitle = config.title ? row.querySelector(config.title)?.textContent ?? "" : "";
+    const title = (anchor?.getAttribute("title") || fallbackTitle).replace(/\s+/g, " ").trim();
+    if (!url || !published_at || title.length < 2 || title.length > 500) continue;
     notices.set(url, { title, url, published_at, published_precision: "date", fingerprint: createHash("sha256").update(url).digest("hex") });
-  });
-  if (!$(config.row).length) throw new Error("list_structure_unrecognized");
+  }
+  if (!rows.length) throw new Error("list_structure_unrecognized");
   if (!notices.size) throw new Error("no_valid_notices");
   return [...notices.values()].sort((a, b) => b.published_at.localeCompare(a.published_at));
 }
@@ -134,7 +137,7 @@ function parseGenericHtml(id: ServerSourceId, html: string): ServerNotice[] {
     const url = normalizeSameHostUrl(post.url, config.url, id === "health");
     return url ? [{ title: post.title, url, published_at: post.publishedAt, published_precision: "date" as const, fingerprint: createHash("sha256").update(url).digest("hex") }] : [];
   });
-  if (!load(html)("a[href]").length) throw new Error("list_structure_unrecognized");
+  if (!parse(html).querySelectorAll("a[href]").length) throw new Error("list_structure_unrecognized");
   if (!parsed.length) throw new Error("no_valid_notices");
   return parsed.sort((a, b) => b.published_at.localeCompare(a.published_at)).slice(0, 30);
 }
@@ -185,7 +188,7 @@ function parseLibraryJson(raw: string): ServerNotice[] {
     const publication = typeof row.publishTime === "string" ? parseShanghaiPublication(row.publishTime) : undefined;
     if (String(row.typeId) !== "32063411" || !Number.isSafeInteger(id) || id <= 0 || title.length < 2 || title.length > 500 || !publication) return;
     const url = `https://lib.scu.edu.cn/engine2/d/${id}/${engineInstanceId}/0/${appId}?t=32063411&p=1`;
-    const description = typeof row["4"]?.value === "string" ? load(`<div>${row["4"].value}</div>`).text() : "";
+    const description = typeof row["4"]?.value === "string" ? parse(`<div>${row["4"].value}</div>`).textContent : "";
     const viewCount = Number(row.accessBaseNum);
     result.set(url, {
       title,
@@ -222,7 +225,7 @@ export function summarizeBody(text: string) {
 export function parseVisibleViewCounter(html: string) {
   const dynamic = html.match(/_showDynClicks\(\s*["']wbnews["']\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/i);
   const withoutScripts = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ");
-  const visibleText = load(withoutScripts).text().replace(/[\s\u00a0]+/g, " ");
+  const visibleText = parse(withoutScripts).textContent.replace(/[\s\u00a0]+/g, " ");
   const inline = visibleText.match(/(?:浏览次数|访问量|阅读量)\s*[：:]?\s*[（([]?\s*(\d{1,12})/i);
   return {
     inline: inline ? Number(inline[1]) : undefined,
@@ -244,14 +247,15 @@ function parseShanghaiPublication(value: string): OfficialPublication | undefine
 }
 
 export function parseOfficialPublication(id: ServerSourceId, html: string): OfficialPublication | undefined {
-  const $ = load(html);
-  const metaValue = $("meta[name]").filter((_, element) => /^pubdate$/i.test($(element).attr("name") ?? "")).first().attr("content");
+  const root = parse(html);
+  const meta = root.querySelectorAll("meta[name]").find((element) => /^pubdate$/i.test(element.getAttribute("name") ?? ""));
+  const metaValue = meta?.getAttribute("content");
   if (metaValue) {
     const publication = parseShanghaiPublication(metaValue);
     if (publication) return publication;
   }
   if (id === "career") {
-    const heading = $(".news-content-tit").first().text().replace(/[\s\u00a0]+/g, " ");
+    const heading = (root.querySelector(".news-content-tit")?.textContent ?? "").replace(/[\s\u00a0]+/g, " ");
     const match = heading.match(/(?:日期|发布时间|发布日期)\s*[：:]\s*(20\d{2}[-年/.]\d{1,2}[-月/.]\d{1,2}日?)/);
     if (match) return parseShanghaiPublication(match[1]);
   }
@@ -259,15 +263,17 @@ export function parseOfficialPublication(id: ServerSourceId, html: string): Offi
 }
 
 export function extractHtmlBody(html: string) {
-  const $ = load(html);
-  $("script,style,nav,header,footer,form.search-form,form[role='search'],.search-form,.nav,.header,.footer,.attachment,.attachments,.fj,.file-list,.breadcrumb,.position").remove();
-  const selectors = ["#vsb_content", "[id^='vsb_content_']", "#mycontent", ".v_news_content", ".detail-content", ".detail-text", ".article-content", "article", ".TRS_Editor"];
-  let root = $("__missing_content__");
-  for (const selector of selectors) {
-    const candidate = $(selector).filter((_, element) => $(element).text().replace(/[\s\u00a0]+/g, " ").trim().length >= 25).first();
-    if (candidate.length) { root = candidate; break; }
+  const root = parse(html);
+  for (const element of root.querySelectorAll("script,style,nav,header,footer,form.search-form,form[role='search'],.search-form,.nav,.header,.footer,.attachment,.attachments,.fj,.file-list,.breadcrumb,.position")) {
+    element.remove();
   }
-  if (!root.length) {
+  const selectors = ["#vsb_content", "[id^='vsb_content_']", "#mycontent", ".v_news_content", ".detail-content", ".detail-text", ".article-content", "article", ".TRS_Editor"];
+  let content: HTMLElement | undefined;
+  for (const selector of selectors) {
+    const candidate = root.querySelectorAll(selector).find((element) => element.textContent.replace(/[\s\u00a0]+/g, " ").trim().length >= 25);
+    if (candidate) { content = candidate; break; }
+  }
+  if (!content) {
     // The library renders a JSON article through Vue. Read the literal data as
     // JSON; never execute page scripts or use surrounding navigation as text.
     const literal = html.match(/^\s*data:\s*(\{[^\r\n]*\})\s*,?\s*$/m)?.[1];
@@ -279,9 +285,12 @@ export function extractHtmlBody(html: string) {
     }
     return "";
   }
-  root.find("script,style,.attachment,.attachments,.fj,.file-list").remove();
-  root.find("p,div,br,tr,li").prepend(" ").append(" ");
-  return root.text()
+  for (const element of content.querySelectorAll("script,style,.attachment,.attachments,.fj,.file-list")) element.remove();
+  for (const element of content.querySelectorAll("p,div,br,tr,li")) {
+    element.prepend(" ");
+    element.append(" ");
+  }
+  return content.textContent
     .replace(/<!--[^]*?-->/g, " ")
     .replace(/[\s\u00a0]+/g, " ")
     .replace(/20\s+(\d{2})/g, "20$1")
@@ -313,9 +322,9 @@ async function fetchWithPolicy(url: string, expectedOrigin: string, expectedKind
     const content = await response.text();
     if (content.length > 1_500_000) throw new Error("source_too_large");
     if (expectedKind === "html" && response.status === 202 && /<script\b/i.test(content)) {
-      const $ = load(content);
-      $("script,style,noscript").remove();
-      if (!$("body").text().trim()) throw new Error("source_access_verification");
+      const root = parse(content);
+      for (const element of root.querySelectorAll("script,style,noscript")) element.remove();
+      if (!root.querySelector("body")?.textContent.trim()) throw new Error("source_access_verification");
     }
     return content;
   }

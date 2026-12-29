@@ -1,4 +1,4 @@
-import { load } from "cheerio";
+import { parse } from "node-html-parser";
 import type { RawPost } from "@/types";
 import { canonicalizeUrl, normalizeTitle } from "./normalize";
 
@@ -17,20 +17,20 @@ function parseDate(text:string,now:Date){
 }
 
 export function parseSourceHtml(sourceId:string,html:string,listUrl:string,now=new Date()):RawPost[]{
-  const $=load(html);const found:RawPost[]=[];const seen=new Set<string>();
+  const root=parse(html);const found:RawPost[]=[];const seen=new Set<string>();
   const columnNotice = sourceId === "campus-events" || sourceId === "health";
-  $("a[href]").each((_,element)=>{
-    const anchor=$(element);const titled=normalizeTitle(anchor.attr("title")??"");
-    const raw = (columnNotice && (titled || normalizeTitle(anchor.find("h3").text()))) ||
-      (titled.length >= 8 ? titled : normalizeTitle(anchor.text()));
-    const container=normalizeTitle(anchor.closest("li, dl, article, tr, .list, .news, div").first().text());
-    const nearby=`${raw} ${container} ${normalizeTitle(anchor.parent().prev().text())}`;
-    const dateLabel = sourceId === "campus-events" ? anchor.closest("dl").find("dt").text() :
-      sourceId === "health" ? anchor.find("font").text() : "";
+  for (const anchor of root.querySelectorAll("a[href]")) {
+    const titled=normalizeTitle(anchor.getAttribute("title")??"");
+    const raw = (columnNotice && (titled || normalizeTitle(anchor.querySelector("h3")?.textContent??""))) ||
+      (titled.length >= 8 ? titled : normalizeTitle(anchor.textContent));
+    const container=normalizeTitle(anchor.closest("li, dl, article, tr, .list, .news, div")?.textContent??"");
+    const nearby=`${raw} ${container} ${normalizeTitle(anchor.parentNode?.previousElementSibling?.textContent??"")}`;
+    const dateLabel = sourceId === "campus-events" ? anchor.closest("dl")?.querySelector("dt")?.textContent??"" :
+      sourceId === "health" ? anchor.querySelector("font")?.textContent??"" : "";
     const publishedAt=parseDate(dateLabel.trim() || nearby,now);
     const title=normalizeTitle(raw.replace(/(?:20\d{2}[\/.\-年]\d{1,2}[\/.\-月]\d{1,2}日?|\d{1,2}[\/.]\d{1,2}\s+20\d{2}|\d{1,2}\s*20\d{2}[\/.\-]\d{1,2})/g,"").replace(/\[?置顶\]?/g,"").replace(/查看详情\s*>?/g,"")).trim();
-    if(!publishedAt||title.length<(columnNotice ? 2 : 8)||title.length>500||ignored.test(title))return;
-    try{const url=canonicalizeUrl(anchor.attr("href")!,listUrl);if(seen.has(url))return;seen.add(url);found.push({title,url,publishedAt});}catch{}
-  });
+    if(!publishedAt||title.length<(columnNotice ? 2 : 8)||title.length>500||ignored.test(title))continue;
+    try{const url=canonicalizeUrl(anchor.getAttribute("href")!,listUrl);if(seen.has(url))continue;seen.add(url);found.push({title,url,publishedAt});}catch{}
+  }
   return found.slice(0,30);
 }

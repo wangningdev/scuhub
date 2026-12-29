@@ -25,12 +25,12 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.114.0",
     "@vercel/analytics": "^2.0.1",
-    "cheerio": "^1.2.0",
     "lucide-react": "^1.40.0",
-    "next": "16.3.4",
+    "next": "16.5.3",
+    "node-html-parser": "^9.0.25",
     "react": "19.2.8",
     "react-dom": "19.2.8",
-    "zod": "^4.5.4"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
@@ -42,11 +42,11 @@
     "@types/react-dom": "^19",
     "esbuild": "^0.28.2",
     "eslint": "^9",
-    "eslint-config-next": "16.3.4",
+    "eslint-config-next": "16.5.3",
     "jsdom": "^29.1.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.13",
     "typescript": "^5",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   }
 }
