@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="https://scuhub.cc.cd/opengraph-image" alt="万事屋｜个人信息小站" width="100%">
+<img src="./docs/readme-banner.png" alt="万事屋｜校园信息小站" width="100%">
 
 # 万事屋 · SCU Hub
 
-**四川大学校园信息小站**
+**校园信息小站**
 
 把散落在教务处、学工部、研究生院和图书馆里的重要通知，整理成一张不吵、不绕、不容易错过的校园信息流。
 
