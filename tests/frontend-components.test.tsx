@@ -819,6 +819,42 @@ test("featured removes common-sources panel and sidebar removes restricted-sourc
     .toBe("https://sf.scu.edu.cn/payment/");
 });
 
+test("sidebar places a safe external GitHub link below feedback", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", onboardingComplete: true }));
+  window.history.replaceState({}, "", "/featured");
+  const { container } = render(
+    <PreferencesProvider>
+      <CampusWorkspace
+        view="featured"
+        allSites={sites}
+        initialFeed={{
+          posts,
+          sources: [],
+          lastUpdatedAt: posts[0].updatedAt,
+          source: "cache",
+          rankingAvailable: false,
+          nowIso: "2026-10-15T12:00:00+08:00",
+        }}
+      />
+    </PreferencesProvider>,
+  );
+
+  await screen.findByRole("heading", { name: "精选" });
+
+  const sidebar = container.querySelector("aside.workspace-sidebar") as HTMLElement;
+  const footerLinks = within(sidebar.querySelector(".v2-sidebar-footer") as HTMLElement)
+    .getAllByRole("link");
+  const feedbackIndex = footerLinks.findIndex((link) => link.textContent?.trim() === "反馈与建议");
+  const githubLink = footerLinks[feedbackIndex + 1];
+
+  expect(feedbackIndex).toBeGreaterThanOrEqual(0);
+  expect(githubLink.textContent?.trim()).toBe("Github");
+  expect(githubLink.getAttribute("href")).toBe("https://github.com/wangningdev/scuhub");
+  expect(githubLink.getAttribute("target")).toBe("_blank");
+  expect(githubLink.getAttribute("rel")).toBe("noopener noreferrer");
+});
+
 test.each([10, 3])("desktop, mobile and sync status announce exactly the %i supplied sources", (count) => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
   localStorage.setItem(key, JSON.stringify({ audience: "all", onboardingComplete: true }));

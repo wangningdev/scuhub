@@ -112,6 +112,8 @@ const mobileBottomNavigation = [
   { href: "/me", view: "me", label: "我的", icon: User },
 ] as const;
 
+const githubRepositoryUrl = "https://github.com/wangningdev/scuhub";
+
 const sectionCategories: Category[] = [
   "教务学习",
   "校园办事",
@@ -1525,6 +1527,15 @@ export function CampusWorkspace({
             <MessageSquare size={16} aria-hidden="true" />
             <span>反馈与建议</span>
           </Link>
+          <a
+            className="v2-sidebar-feedback"
+            href={githubRepositoryUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <ExternalLink size={16} aria-hidden="true" />
+            <span>Github</span>
+          </a>
           <Link
             className="v2-sidebar-sync"
             href="/me"
@@ -3136,6 +3147,14 @@ export function CampusWorkspace({
                 <span>反馈与建议</span>
                 <ChevronRight size={16} aria-hidden="true" />
               </Link>
+              <a
+                href={githubRepositoryUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ExternalLink size={18} aria-hidden="true" />
+                <span>Github</span>
+              </a>
             </nav>
             <p className="v2-more-menu-note">
               同步状态：{syncStatusText}
