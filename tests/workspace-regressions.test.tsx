@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CampusWorkspace, type WorkspaceView } from "@/components/campus-workspace";
 import { PreferencesProvider } from "@/components/preferences";
 import { VisitTracker } from "@/components/visit-tracker";
-import { posts } from "@/data/posts";
+import { posts } from "./fixtures/posts";
 import { sites } from "@/data/sites";
 import { currentSourceStatuses, excludedPublicSourceId, sources } from "@/data/sources";
 import { parsePreferences } from "@/lib/frontend";

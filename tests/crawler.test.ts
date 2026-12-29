@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe,expect,it } from "vitest";
-import { canonicalizeUrl, classifyPost, duplicateHint, extractDeadline, fingerprintUrl, inferAudience, parseSourceHtml } from "@/lib/crawler";
+import { canonicalizeUrl, duplicateHint, fingerprintUrl } from "@/lib/crawler/normalize";
+import { classifyPost, inferAudience } from "@/lib/crawler/classify";
+import { extractDeadline } from "@/lib/crawler/deadline";
+import { parseSourceHtml } from "@/lib/crawler/parsers";
 
 function fixture(name:string){return readFileSync(new URL(`./fixtures/${name}`,import.meta.url),"utf8");}
 describe("source parsers",()=>{for(const source of ["jwc","xgb","ygb"]){for(const variant of ["normal","variant"]){it(`parses ${source} ${variant}`,()=>{const posts=parseSourceHtml(source,fixture(`${source}-${variant}.html`),`https://${source}.scu.edu.cn/tzgg.htm`,new Date("2026-09-03"));expect(posts.length).toBeGreaterThan(0);expect(posts[0].url).toMatch(/^https:\/\//);expect(posts[0].publishedAt).toMatch(/^2026-/);});}}});

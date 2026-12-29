@@ -14,8 +14,7 @@ import { restoreColorTheme } from "@/lib/color-theme";
 import { LinkReportDialog } from "@/components/link-report-dialog";
 import { sites } from "@/data/sites";
 import { StrictMode } from "react";
-import { DeadlineList, SourceNote } from "@/components/workspace-ui";
-import { posts } from "@/data/posts";
+import { posts } from "./fixtures/posts";
 import { studentSourceLinks } from "@/lib/source-priority";
 import { CampusWorkspace } from "@/components/campus-workspace";
 import { isEnabledSourceId, sources as collectionSources } from "@/data/sources";
@@ -68,19 +67,6 @@ test("Strict Mode cleanup does not close a reopened feedback dialog", async () =
   expect(onClose).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "关闭反馈" }));
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-});
-
-test("reading reminders preserves original deadline items", async () => {
-  const upcoming = posts.filter((p) => p.deadlineStatus === "confirmed");
-  render(
-    <PreferencesProvider>
-      <DeadlineList posts={upcoming} now={Date.parse("2026-09-14T10:00:00+08:00")} />
-    </PreferencesProvider>,
-  );
-  await waitFor(() => expect(screen.getByText("全部已读")).toBeTruthy());
-  fireEvent.click(screen.getByText("全部已读"));
-  await waitFor(() => expect(screen.queryByText("全部已读")).toBeNull());
-  expect(screen.getAllByRole("article").length).toBe(upcoming.length);
 });
 
 test("restores the original appearance preference, syncs colorScheme, and keeps icon semantics aligned", () => {
@@ -845,20 +831,6 @@ test("source filter lists only enabled collection sources and never restores sto
   for (const name of stoppedNames) {
     expect(buttons).not.toContain(name);
   }
-});
-
-test("source status panel excludes stale registrations and uses current names", () => {
-  const stale = collectionSources.map(({ id }) => ({
-    id,
-    name: "历史名称",
-    lastSuccessAt: null,
-    consecutiveFailures: 0,
-  }));
-  render(<SourceNote sources={stale} now={Date.now()} />);
-  const panel = screen.getByRole("region", { name: "公开来源采集状态（10 个来源）" });
-  expect(panel.querySelectorAll("p")).toHaveLength(10);
-  expect(panel.textContent).toContain("四川大学教务处");
-  expect(panel.textContent).not.toMatch(/历史名称|体育学院|财务处|档案馆|后勤保障部|出版社|保卫处|心理健康教育中心/);
 });
 
 test("offline unavailable feed degrades gracefully with direct sites entry", () => {

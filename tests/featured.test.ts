@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { selectFeaturedPosts, monthlyEvents, selectUpcomingDeadlines } from "@/lib/featured";
-import { posts } from "@/data/posts";
+import { posts } from "./fixtures/posts";
 
 const now = Date.parse("2026-10-15T12:00:00+08:00");
 const base = { ...posts[0], publishedAt: "2026-10-14T09:00:00+08:00", deadlineAt: undefined, deadlineStatus: null, audience: ["all"] as typeof posts[0]["audience"] };

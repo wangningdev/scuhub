@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { GET } from "@/app/api/posts/route";
-import { posts } from "@/data/posts";
+import { posts } from "./fixtures/posts";
 import { activeSourceIds, sources } from "@/data/sources";
 import { getPublicPosts } from "@/lib/posts";
 import { buildShanghaiMonthGrid } from "@/lib/schedule";

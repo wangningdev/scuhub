@@ -1,7 +1,7 @@
-ops/tencent/* text eol=lf
 ops/aliyun/*.sh text eol=lf
 ops/aliyun/*.service text eol=lf
 ops/aliyun/*.timer text eol=lf
 ops/aliyun/*.conf text eol=lf
 ops/huawei/*.sh text eol=lf
 ops/huawei/*.conf text eol=lf
+ops/huawei/*.template text eol=lf

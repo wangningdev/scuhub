@@ -57,12 +57,10 @@
 
 采集器会直接发布经过严格 URL、日期和标题校验的公开通知；同一规范化 URL 不会重复写入。截止事项与校园活动由服务端依据官网原文、海报证据自动判断并发布；证据不足时跳过或在后续采集中重试，无需人工审核。安装本机计划任务前，`scripts/run-local-crawler.ps1` 会验证 `.env.local`，不把服务角色凭据写入日志。
 
-`Crawl public notices` 只保留手动诊断，不配置写入密钥或定时触发。Cloudflare Cron 仍可能触发旧部署，但受 Vercel 暂停保护，不会访问校方网站或更新来源失败计数；待人工确认后可在 Cloudflare 控制台移除这些旧触发器。
-
-`Deploy notice Worker` 仅手动运行，需要仓库范围内配置 Cloudflare 账号 ID 与最小部署权限 token。Supabase 服务密钥同时作为双方已有的 HMAC 根密钥；Worker 只发送两分钟有效的签名，不把密钥发给采集接口。密钥不写入配置、日志或仓库。禁止付费升级、关闭 TLS 验证或增加匿名触发接口。
+当前生产采集由华为云香港服务器的 `scu24h-crawler.timer` 执行。GitHub Actions 只负责 CI 与链接检查，不承担生产写入、部署或定时采集；旧的 Cloudflare Worker、Cron 和腾讯云部署入口已移除。
 
 日期精度默认为 date；只有官方确认的精确发布时间可标记 datetime。截止事项通过服务端自动校验后填写 `deadline_status=confirmed`、`deadline_at` 和确认时间；仍尊重已有人工覆盖和明确驳回记录。采集不覆盖其他既有运营字段；标题和发布日期手动修改需在 manual_overrides 加入 `title` / `publishedAt`。
 
 反馈按上海自然日散列 IP，数据库事务每天最多五次。不保存原始 IP。表中 status 可改为 fixed 或 false_positive。
 
-故障时保留通知，在 Cloudflare 停用三个 Cron Triggers；Vercel 可回滚上次成功部署。来源三次失败或最后成功超过 30 分钟时显示延迟。每日仅日期的列表不能用于证明发布后半小时达标。
+故障时保留历史通知，并由 `ops/huawei/deploy-release.sh` 的备份自动回滚应用和受管配置。来源三次失败或最后成功超过 30 分钟时显示延迟。每日仅日期的列表不能用于证明发布后半小时达标。

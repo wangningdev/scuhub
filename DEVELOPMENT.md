@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-未配置 Supabase 时，首页与信息页自动使用 `src/data/posts.ts` 的人工维护数据，网站仍可完整运行。
+未配置 Supabase 且没有有效缓存时，首页与信息页显示空状态或降级提示，不会回退到仓库中的静态样例。`tests/fixtures/posts.ts` 只供测试使用。
 
 ## Supabase 配置
 
@@ -25,7 +25,7 @@ Supabase 的公开策略只允许读取 `published` 通知和启用的来源。�
 ## 内容维护
 
 - 校园入口：`src/data/sites.ts`。上线前应人工打开标记为 `needs-manual` 的登录型入口。
-- 手工通知回退：`src/data/posts.ts`。自动采集稳定运行 7 天后，页面会优先使用 Supabase 数据。
+- 测试通知夹具：`tests/fixtures/posts.ts`。仅用于回归测试，不参与生产读取。
 - `src/data/sources.ts` 启用 10 个通知源（教务处、研究生院、学工部、研工部、就业指导中心、校团委、科研院、图书馆服务通知、校医院学生医保、学科竞赛）。体育学院、心理健康教育中心、出版社、后勤保障部、保卫处、档案馆和财务处停采。17 个独立官网入口均保留。
 - [研究生院首页](https://gs.scu.edu.cn/) 的“通知公告”沿用既有首页样本。命令行访问返回 HTTP 412，当前栏目和真实浏览器通路仍待核验，详见[浏览器工具说明](ops/browser-source-helper/README.md)。培养工作仅为独立导航。
 - 新装按日期应用迁移。已应用 `202612140001_collection_source_scope.sql` 的库，后续增量为 `202612150001_disable_campus_events.sql`，只停用 `campus-events`，保留历史数据。应用在公开通知、API 和日历的共同读取入口按此 ID 排除体育学院的通知及活动。旧缓存与固定快照只在读取时过滤，其他停采源的历史通知继续展示。
@@ -54,7 +54,7 @@ npm run check:links
 
 当前已验证的部署为华为云香港 Debian 12，部署、健康检查、失败回滚、Nginx 和十分钟采集配置见 [`ops/huawei/README.md`](ops/huawei/README.md)。应用运行凭据单独保存在服务器受限环境文件中，不随代码提交。就业网本机补采集与浏览器导出方式见 [`ops/browser-source-helper/README.md`](ops/browser-source-helper/README.md)；此版本未上线 Muse 自动上传接口。
 
-原有腾讯云与阿里云部署脚本分别保留在 `ops/tencent/` 和 `ops/aliyun/`，Vercel 可用于预览。正式域名、HTTPS 和 DNS 需按实际部署配置。
+生产发布使用 `ops/huawei/`。`ops/aliyun/` 仅保留香港发布仍在使用的便携打包、运行单元、来源导入和验收入口。Vercel 可用于预览；正式域名与 HTTPS 以 `ops/huawei/README.md` 为准。
 
 ## 隐私与边界
 

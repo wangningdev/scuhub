@@ -10,7 +10,7 @@ import {
   formatDate,
   formatDeadline,
 } from "@/lib/frontend";
-import { posts } from "@/data/posts";
+import { posts } from "./fixtures/posts";
 import { sites } from "@/data/sites";
 describe("frontend state and filtering", () => {
   it("keeps calendar-day counts and the precision actually present in the official deadline", () => {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { readFile, stat } from "node:fs/promises";
 import { deadlineLabel, daysUntil, formatDeadline } from "@/lib/frontend";
-import { posts as samplePosts } from "@/data/posts";
+import { posts as samplePosts } from "./fixtures/posts";
 import {
   analyzeDeadline,
   buildShanghaiMonthGrid,

@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { posts } from "@/data/posts";
+import { posts } from "./fixtures/posts";
 
 vi.mock("server-only", () => ({}));
 

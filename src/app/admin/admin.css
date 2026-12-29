@@ -98,27 +98,8 @@
 }
 
 .adm-brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 40px;
   height: 40px;
-  border-radius: 11px;
-  color: #fff;
-  background: var(--adm-brand-fill);
-  font-size: 21px;
-  font-weight: 700;
-  flex-shrink: 0;
-  box-shadow: none;
-}
-
-.adm-brand strong {
-  display: block;
-  line-height: 1.25;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--adm-ink);
 }
 
 .adm-brand small {
@@ -1362,8 +1343,6 @@
 .adm-auth-card .adm-brand-mark {
   width: 52px;
   height: 52px;
-  font-size: 28px;
-  border-radius: 14px;
   margin: 0 auto 20px;
   box-shadow: none;
 }
@@ -1540,7 +1519,7 @@
     border-bottom: 0.5px solid var(--adm-line);
   }
   .adm-brand { margin: 0 0 16px; gap: 10px; }
-  .adm-brand-mark { width: 34px; height: 34px; border-radius: 9px; font-size: 19px; }
+  .adm-brand-mark { width: 34px; height: 34px; }
   .adm-auto-note, .adm-nav-label { display: none; }
   .adm-sidebar nav { display: flex; gap: 12px; }
   .adm-sidebar nav a {

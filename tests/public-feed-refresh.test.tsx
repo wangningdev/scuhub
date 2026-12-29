@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { usePublicFeed } from "@/components/use-public-feed";
-import { posts } from "@/data/posts";
+import { posts } from "./fixtures/posts";
 import type { PublicFeed } from "@/types";
 
 const initial: PublicFeed = { posts: [posts[0]], sources: [], lastUpdatedAt: posts[0].updatedAt, source: "supabase", rankingAvailable: false, nowIso: "2026-10-14T10:00:00+08:00" };

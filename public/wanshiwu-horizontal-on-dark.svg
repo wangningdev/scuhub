@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="84" viewBox="121.135 576.28 288 84" role="img" aria-label="万事屋">
+<g fill="#C8B5EF" transform="translate(122 577)scale(.86)">
+<path transform="rotate(0 48 48)" d="M25 3H58Q56 32 35 42L31 40Q39 23 25 3Z"/>
+<path transform="rotate(90 48 48)" d="M25 3H58Q56 32 35 42L31 40Q39 23 25 3Z"/>
+<path transform="rotate(180 48 48)" d="M25 3H58Q56 32 35 42L31 40Q39 23 25 3Z"/>
+<path transform="rotate(270 48 48)" d="M25 3H58Q56 32 35 42L31 40Q39 23 25 3Z"/>
+</g>
+<g fill="#F5F6F8" transform="translate(222 588.5)scale(.585)">
+<path d="M3 9Q11 10 22 10H81L90 2 102 10H184L193 2 205 10H290L298 3 312 12 307 15H6Z"/>
+<g>
+  <path d="M38 13h17C52 59 39 83 4 98L2 94C28 75 36 50 38 13Z"/>
+  <path d="M46 37h24l8-7 14 8-5 5C85 78 82 93 59 97 58 90 53 87 39 84l1-5 18 3q7 1 9-7 3-12 5-33H46Z"/>
+</g>
+<g transform="translate(102 0)">
+  <path d="M42-2l18 3-5 5v80q0 11-18 13-1-9-17-11l1-4 17 1q4 0 4-4Z"/>
+  <path fill-rule="evenodd" d="M13 20l14 3h44l6-5 14 7-5 4v12l-14 3v-3H27v2l-14 3ZM27 28v8h45v-8Z"/>
+  <path d="M10 48l14 1h49l6-5 13 7-5 4v27l-13 3v-5H14l-3-5h63V54H13ZM2 61h85l6-7 10 9-2 3H5Z"/>
+</g>
+<g transform="translate(215 0)">
+  <path d="M13 6l16 6v27Q29 81 3 98L0 95q13-18 13-60ZM19 26h58V13h15v18l-15 3v-3H19Z"/>
+  <path d="M30 37h50l7-4 11 6-2 3H33ZM49 41h17L45 57l32-2-7-7 2-3q24 7 22 18-2 8-12 3l-3-6-45 7-4-10q10-2 19-16Z"/>
+  <path d="M54 63l17 3-4 3v22H54ZM29 73h46l7-7 12 9-2 3H32ZM19 90h60l7-8 13 10-2 3H22Z"/>
+</g>
+</g>
+</svg>

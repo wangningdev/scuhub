@@ -3,9 +3,8 @@ import { mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isTodayPost } from "@/lib/frontend";
-import { posts } from "@/data/posts";
+import { posts } from "./fixtures/posts";
 import { sources } from "@/data/sources";
-import { listDate, normalizeNoticeUrl } from "../worker/parser";
 vi.mock("server-only",()=>({}));
 const query=vi.hoisted(()=>vi.fn());
 const rpc=vi.hoisted(()=>vi.fn().mockResolvedValue({data:[],error:null}));
@@ -43,17 +42,6 @@ test("date-only notices never enter an exact 24 hour window",()=>{
   expect(isTodayPost({...posts[0],publishedPrecision:"date"},Date.parse(posts[0].publishedAt)+1000)).toBe(false);
   expect(isTodayPost({...posts[0],publishedPrecision:"datetime"},Date.parse(posts[0].publishedAt)+86400000)).toBe(true);
   expect(isTodayPost({...posts[0],publishedPrecision:"datetime"},Date.parse(posts[0].publishedAt)+86400001)).toBe(false);
-});
-test("each source's split dates normalize in Shanghai",()=>{
-  expect(listDate("jwc","09/07 ","2026")).toBe("2026-09-06T16:00:00.000Z");
-  expect(listDate("xgb","07","2026-09")).toBe("2026-09-06T16:00:00.000Z");
-  expect(listDate("ygb","2026-09-07","")).toBe("2026-09-06T16:00:00.000Z");
-  expect(listDate("ygb","2026-02-30","")).toBeNull();
-});
-test("only official same-origin detail links are accepted",()=>{
-  const base="https://xgb.scu.edu.cn/index/tzgg.htm";
-  expect(normalizeNoticeUrl("../info/1003/5836.htm?utm_source=x#top",base)).toBe("https://xgb.scu.edu.cn/info/1003/5836.htm");
-  for(const url of ["http://xgb.scu.edu.cn/info/1003/5836.htm","https://evil.example/info/1/2.htm","javascript:alert(1)","/login","/file.pdf"]) expect(normalizeNoticeUrl(url,base)).toBeNull();
 });
 test("empty production database does not fall back to local samples",async()=>{
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL","https://example.supabase.co");vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY","public");

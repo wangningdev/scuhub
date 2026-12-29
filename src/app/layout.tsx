@@ -10,6 +10,17 @@ export const metadata: Metadata = {
   title: { default: "万事屋｜个人信息小站", template: "%s｜万事屋" },
   description: "面向四川大学学生的个人信息小站，提供精选、全部动态、热点榜、校园活动与常用网站。",
   applicationName: "万事屋",
+  // Match the tab bar's system appearance, independent of the page override.
+  icons: {
+    icon: ["light", "dark"].flatMap((scheme) =>
+      [16, 32].map((size) => ({
+        url: `/wanshiwu-favicon-${size}-on-${scheme}.png`,
+        sizes: `${size}x${size}`,
+        type: "image/png",
+        media: `(prefers-color-scheme: ${scheme})`,
+      })),
+    ),
+  },
   openGraph: { title: "万事屋｜个人信息小站", description: "个人整理的校园公开通知、近期截止和常用网站，一处快速找到。", type: "website", locale: "zh_CN" },
   twitter: { card: "summary_large_image", title: "万事屋｜个人信息小站", description: "个人整理的校园公开通知、近期截止和常用网站，一处快速找到。" },
 };

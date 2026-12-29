@@ -37,8 +37,6 @@ yarn-error.log*
 
 # vercel
 .vercel
-.wrangler/
-.dev.vars*
 /supabase/.temp/
 
 # Private administration evidence stays on this machine.
