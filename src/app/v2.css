@@ -405,21 +405,6 @@ body {
   white-space: nowrap;
 }
 
-.v2-overflow-topic-chip {
-  display: none;
-}
-
-.v2-more-topics-anchor {
-  display: inline-flex;
-  flex-shrink: 0;
-}
-
-.v2-more-topics-trigger {
-  min-height: 32px;
-  padding: 4px 9px;
-  font-size: 12.5px;
-}
-
 .v2-topic-chip:hover:not(.selected) {
   border-color: var(--primary-border);
   color: var(--ink);
@@ -525,12 +510,6 @@ body {
 
 .v2-popover-panel.more-panel {
   width: 360px;
-}
-
-.v2-popover-panel.topics-panel {
-  width: 280px;
-  left: 0;
-  right: auto;
 }
 
 .v2-popover-head {
@@ -3350,13 +3329,6 @@ html:has(.v2-deadline-overview) {
     font-size: 13.5px;
   }
 
-  .v2-more-topics-trigger {
-    min-height: 44px;
-    padding: 0 11px;
-    border-radius: 9px;
-    font-size: 13.5px;
-  }
-
   .v2-topic-chip .desktop-label {
     display: none;
   }
@@ -3614,14 +3586,6 @@ html:has(.v2-deadline-overview) {
     gap: 6px;
   }
 
-  .v2-overflow-topic-chip {
-    display: inline-flex;
-    align-items: center;
-  }
-
-  .v2-more-topics-anchor {
-    display: none;
-  }
 }
 
 /* ---------- Narrow Mobile (< 640px): Stack /me Settings Rows ---------- */

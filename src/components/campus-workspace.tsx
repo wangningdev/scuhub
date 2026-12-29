@@ -865,7 +865,7 @@ export function CampusWorkspace({
   const [activeSearchIndex, setActiveSearchIndex] = useState(-1);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
-  const [desktopPopover, setDesktopPopover] = useState<"topics" | "source" | "more" | null>(null);
+  const [desktopPopover, setDesktopPopover] = useState<"source" | "more" | null>(null);
   const [identityMenuOpen, setIdentityMenuOpen] = useState(false);
   const [deadlinesOpen, setDeadlinesOpen] = useState(false);
   const [detailPost, setDetailPost] = useState<Post | null>(null);
@@ -1042,16 +1042,6 @@ export function CampusWorkspace({
         .map((topic) => topic.label),
     [audiencePosts, topicCategory],
   );
-
-  // Desktop / tablet (>= 768px) shows top 5 topics inline without clipping and folds the rest into 「更多主题」
-  const DESKTOP_INLINE_TOPIC_LIMIT = 5;
-  const overflowTopics = useMemo(
-    () => availableTopics.slice(DESKTOP_INLINE_TOPIC_LIMIT),
-    [availableTopics],
-  );
-  const selectedOverflowTopic = overflowTopics.includes(topicFilter)
-    ? topicFilter
-    : null;
 
   const orderedStudentSourceLinks = useMemo(
     () => [...studentSourceLinks].sort((a, b) => compareStudentSources(a.id, b.id)),
@@ -1847,7 +1837,7 @@ export function CampusWorkspace({
 
                   <span className="v2-filter-sep mobile-only" aria-hidden="true" />
 
-                  {/* High-frequency Topic Chips (shared order; >= 768px shows top 5 + 「更多主题」 popover, < 768px scrolls all) */}
+                  {/* Topic Chips (shared order; desktop wraps as needed, mobile scrolls horizontally) */}
                   <div className="v2-topic-scroll" role="group" aria-label="主题筛选">
                     <button
                       type="button"
@@ -1861,11 +1851,11 @@ export function CampusWorkspace({
                       <span className="desktop-label">全部主题</span>
                       <span className="mobile-label">全部</span>
                     </button>
-                    {availableTopics.map((topic, index) => (
+                    {availableTopics.map((topic) => (
                       <button
                         type="button"
                         key={topic}
-                        className={`v2-topic-chip${topicFilter === topic ? " selected" : ""}${index >= DESKTOP_INLINE_TOPIC_LIMIT ? " v2-overflow-topic-chip" : ""}`}
+                        className={`v2-topic-chip${topicFilter === topic ? " selected" : ""}`}
                         aria-pressed={topicFilter === topic}
                         onClick={() => {
                           setTopicFilter(topicFilter === topic ? "" : topic);
@@ -1875,64 +1865,6 @@ export function CampusWorkspace({
                         {topic}
                       </button>
                     ))}
-                    {overflowTopics.length > 0 && (
-                      <div className="v2-popover-anchor v2-more-topics-anchor">
-                        <button
-                          type="button"
-                          className={`v2-filter-trigger v2-more-topics-trigger${selectedOverflowTopic ? " active" : ""}`}
-                          aria-expanded={desktopPopover === "topics"}
-                          aria-controls="v2-topics-popover"
-                          onClick={() =>
-                            setDesktopPopover((cur) => (cur === "topics" ? null : "topics"))
-                          }
-                        >
-                          <span>
-                            {selectedOverflowTopic ? `更多·${selectedOverflowTopic}` : "更多主题"}
-                          </span>
-                          {selectedOverflowTopic && <em className="v2-filter-dot">1</em>}
-                          <ChevronDown size={14} aria-hidden="true" />
-                        </button>
-                        {desktopPopover === "topics" && (
-                          <div
-                            id="v2-topics-popover"
-                            className="v2-popover-panel topics-panel"
-                            role="region"
-                            aria-label="更多主题筛选"
-                          >
-                            <header className="v2-popover-head">
-                              <strong>更多主题（其余 {overflowTopics.length} 项）</strong>
-                              {selectedOverflowTopic && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setTopicFilter("");
-                                    setDesktopPopover(null);
-                                  }}
-                                >
-                                  清除主题
-                                </button>
-                              )}
-                            </header>
-                            <div className="v2-chip-row">
-                              {overflowTopics.map((topic) => (
-                                <button
-                                  key={topic}
-                                  type="button"
-                                  className={`v2-chip-option${topicFilter === topic ? " selected" : ""}`}
-                                  aria-pressed={topicFilter === topic}
-                                  onClick={() => {
-                                    setTopicFilter(topicFilter === topic ? "" : topic);
-                                    setDesktopPopover(null);
-                                  }}
-                                >
-                                  {topic}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
                   </div>
 
                   {/* Desktop Popover Triggers */}

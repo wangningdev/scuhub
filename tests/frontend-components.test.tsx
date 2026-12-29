@@ -935,7 +935,7 @@ test("offline unavailable feed degrades gracefully with direct sites entry", () 
   expect(within(alert).getByRole("link", { name: /前往校园网站/ })).toBeTruthy();
 });
 
-test("QA fixes: desktop 3-way identity, more-topics popover, source status legends, h1->h2->h3 outline, and non-misleading empty calendar actions", async () => {
+test("QA fixes: desktop 3-way identity, inline topic filters, source status legends, h1->h2->h3 outline, and non-misleading empty calendar actions", async () => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
   localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", onboardingComplete: true }));
   const topicNames = [
@@ -1022,13 +1022,12 @@ test("QA fixes: desktop 3-way identity, more-topics popover, source status legen
   expect(mobileDeadlineStrip.querySelector(".v2-mobile-deadline-title")).toBeTruthy();
   expect(mobileDeadlineStrip.querySelector(".v2-mobile-deadline-meta-row .v2-mobile-bell-btn")).toBeTruthy();
 
-  // 4. More topics popover exposes folded topics (6th..10th) and highlights when selected
-  const moreTopicsBtn = screen.getByRole("button", { name: /更多主题/ });
-  fireEvent.click(moreTopicsBtn);
-  const moreTopicsPopover = screen.getByRole("region", { name: "更多主题筛选" });
-  const jobTopicBtn = within(moreTopicsPopover).getByRole("button", { name: "就业招聘" });
+  // 4. All available topics are inline with no "more topics" popover
+  const topicGroup = screen.getByRole("group", { name: "主题筛选" });
+  expect(screen.queryByRole("button", { name: /更多主题/ })).toBeNull();
+  const jobTopicBtn = within(topicGroup).getByRole("button", { name: "就业招聘" });
   fireEvent.click(jobTopicBtn);
-  expect(screen.getByRole("button", { name: /更多·就业招聘/ }).className).toContain("active");
+  expect(jobTopicBtn.getAttribute("aria-pressed")).toBe("true");
 
   // Switch desktop identity to "全部" so unknown-audience post becomes visible under 就业招聘
   fireEvent.click(allIdentityBtn);
