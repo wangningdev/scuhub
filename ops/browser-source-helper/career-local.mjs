@@ -44,7 +44,6 @@ try {
   await build({
     absWorkingDir: project, entryPoints: ["ops/browser-source-helper/bridge.mjs"],
     outfile: path.join(runtime, "career-local-bridge.cjs"), bundle: true, platform: "node", target: "node22", format: "cjs",
-    external: ["tesseract.js", "@tesseract.js-data/chi_sim"],
     define: { "import.meta.url": "__SCU24H_IMPORT_META_URL__" },
     banner: { js: "const __SCU24H_IMPORT_META_URL__ = require('node:url').pathToFileURL(__filename).href;" },
   });

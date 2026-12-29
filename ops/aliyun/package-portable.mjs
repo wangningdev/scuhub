@@ -73,7 +73,6 @@ async function main() {
   };
   const crawlerBundleOptions = {
     ...bundleOptions,
-    external: ["tesseract.js", "@tesseract.js-data/chi_sim"],
     define: { "import.meta.url": "__SCU24H_IMPORT_META_URL__" },
     banner: { js: "const __SCU24H_IMPORT_META_URL__ = require('node:url').pathToFileURL(__filename).href;" },
   };
@@ -113,7 +112,7 @@ async function main() {
   await verifyTree(output);
   console.log(`Portable package ready: ${output}`);
   console.log("On Linux: npm ci --omit=dev --no-audit --no-fund, then start server.js with the service environment.");
-  console.log("Verify /api/health, /api/posts, page/static assets, and local chi_sim OCR worker initialization before enabling the crawler timer.");
+  console.log("Verify /api/health, /api/posts, and page/static assets before enabling the crawler timer.");
 }
 
 await main();
