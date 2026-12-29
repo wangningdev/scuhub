@@ -18,6 +18,7 @@ import { posts } from "./fixtures/posts";
 import { studentSourceLinks } from "@/lib/source-priority";
 import { CampusWorkspace } from "@/components/campus-workspace";
 import { isEnabledSourceId, sources as collectionSources } from "@/data/sources";
+import { topicCatalog } from "@/lib/taxonomy";
 
 const sourceRows = collectionSources.map(({ id, name, consecutiveFailures }) => ({
   id, name, consecutiveFailures, lastSuccessAt: null,
@@ -337,6 +338,83 @@ test("topic chips have a stable order and changing category in popover clears a 
   expect(screen.getByRole("link", { name: "小语种课程报名通知" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "学科竞赛" })).toBeNull();
 });
+
+test.each(["featured", "timeline"] as const)(
+  "%s view hides retired topic filters while preserving collected post topics",
+  async (view) => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    localStorage.setItem(key, JSON.stringify({ audience: "undergraduate", campus: "all", onboardingComplete: true }));
+    const hiddenTopics = ["教材借阅", "费用缴纳", "讲座活动", "医疗心理", "校园服务"];
+    for (const topic of hiddenTopics) {
+      expect(topicCatalog.some((entry) => entry.label === topic)).toBe(true);
+    }
+    const base = {
+      ...posts[0],
+      source: "四川大学教务处",
+      sourceId: "jwc",
+      category: "教务学习" as const,
+      contentKind: "notice" as const,
+      audience: ["all"] as typeof posts[0]["audience"],
+      publishedAt: "2026-12-14T15:24:00+08:00",
+      deadlineAt: undefined,
+      deadlineStatus: null,
+    };
+    const items = [
+      { ...base, id: "textbook", title: "关于本科生领取教材的通知", topics: ["教材借阅"] },
+      { ...base, id: "payment", title: "关于本科生缴纳学费的通知", topics: ["费用缴纳"] },
+      { ...base, id: "lecture", title: "关于举办校园讲座的通知", topics: ["讲座活动"] },
+      { ...base, id: "health", title: "关于学生健康体检的通知", topics: ["医疗心理"] },
+      { ...base, id: "dorm", title: "关于学生宿舍停水的通知", topics: ["校园服务"] },
+      { ...base, id: "course", title: "关于本科生选课的通知", topics: ["课程培养"] },
+    ];
+    render(
+      <PreferencesProvider>
+        <CampusWorkspace
+          view={view}
+          allSites={sites}
+          initialFeed={{
+            posts: items,
+            sources: [
+              {
+                id: "jwc",
+                name: "四川大学教务处",
+                lastSuccessAt: "2026-12-15T01:00:00+08:00",
+                consecutiveFailures: 0,
+              },
+            ],
+            lastUpdatedAt: "2026-12-15T01:00:00+08:00",
+            source: "cache",
+            rankingAvailable: false,
+            nowIso: "2026-12-15T01:24:00+08:00",
+          }}
+        />
+      </PreferencesProvider>,
+    );
+
+    const topicGroup = await screen.findByRole("group", { name: "主题筛选" });
+    expect(within(topicGroup).getByRole("button", { name: "课程培养" })).toBeTruthy();
+    for (const topic of hiddenTopics) {
+      expect(within(topicGroup).queryByRole("button", { name: topic })).toBeNull();
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: "筛选·1源" }));
+    const mobileFilterDialog = screen.getByRole("dialog", { name: /筛选通知/ });
+    for (const topic of hiddenTopics) {
+      expect(within(mobileFilterDialog).queryByRole("button", { name: topic })).toBeNull();
+    }
+    fireEvent.click(within(mobileFilterDialog).getByRole("button", { name: "关闭筛选" }));
+
+    if (view === "timeline") {
+      for (const item of items.slice(0, hiddenTopics.length)) {
+        expect(screen.getByRole("link", { name: item.title })).toBeTruthy();
+      }
+      const topicPills = Array.from(document.querySelectorAll(".v2-topic-pill")).map(
+        (node) => node.textContent,
+      );
+      expect(topicPills).toEqual(expect.arrayContaining(hiddenTopics));
+    }
+  },
+);
 
 test("workspace navigation reuses the feed and follows history, calendar, me, and category links", async () => {
   const fetchMock = vi.fn().mockRejectedValue(new Error("offline"));

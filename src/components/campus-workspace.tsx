@@ -139,6 +139,8 @@ const sectionCategoryAliases: Record<string, Category> = Object.fromEntries(
   Object.entries(sectionLabels).map(([category, label]) => [label, category as Category]),
 );
 
+const hiddenTopicFilters = new Set(["教材借阅", "费用缴纳", "讲座活动", "医疗心理", "校园服务"]);
+
 function isTopicCompatibleWithCategory(topic: string, category?: Category): boolean {
   if (!topic || !category) return true;
   return topicCatalog.some((entry) => entry.label === topic && entry.category === category);
@@ -1033,6 +1035,7 @@ export function CampusWorkspace({
       topicCatalog
         .filter(
           (topic) =>
+            !hiddenTopicFilters.has(topic.label) &&
             (!topicCategory || topic.category === topicCategory) &&
             audiencePosts.some((post) => post.topics.includes(topic.label)),
         )
